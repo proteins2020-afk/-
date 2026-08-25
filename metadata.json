@@ -1,0 +1,8 @@
+{
+  "name": "ExplosionRadar - US Momentum Scanner",
+  "description": "رادار ومنصة فحص الأسهم الانفجارية في السوق الأمريكي بناءً على معادلات السيولة الذكية، شح المعروض (Low Float)، انضغاط التذبذب (TTM Squeeze)، والحجم غير الطبيعي (RVOL) مع كود بايثون كامل ومجاني.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

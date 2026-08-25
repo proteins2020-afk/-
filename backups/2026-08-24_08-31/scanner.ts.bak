@@ -1,0 +1,1028 @@
+import { StockMetric } from '../src/types';
+
+// Master Universe of 500 Curated Unique US Stocks Exclusively Focused on Sub-$10, Small-Cap, Low-Float, High-Beta & Momentum Runners
+const RAW_500_UNIVERSE: string[] = [
+  'SOUN', 'BBAI', 'IONQ', 'HOLO', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR',
+  'ACHR', 'JOBY', 'BTAI', 'ONDS', 'UAVS', 'VERO', 'GDTC', 'EFTR', 'CXAI', 'INVO',
+  'VSEE', 'KSCP', 'CJET', 'VLCN', 'MVIS', 'LAZR', 'AEVA', 'OUST', 'SOND', 'TEM',
+  'AIRS', 'MNTX', 'GFAI', 'SIDU', 'RDHL', 'FFIE', 'MULN', 'WISH', 'DNA', 'ENVX',
+  'GOEV', 'WKHS', 'HYLN', 'RIDE', 'ARVL', 'REE', 'PTRA', 'VLDR', 'INVZ', 'LIDR',
+  'INDI', 'AEYE', 'CPTN', 'CMAX', 'ATOM', 'KOPN', 'VUZI', 'MARK', 'WKEY', 'BTCM',
+  'SOS', 'EBON', 'NCTY', 'ANY', 'GREE', 'AITX', 'CYNG', 'POAI', 'ICU', 'MICS',
+  'CING', 'CISO', 'TCBP', 'LPSN', 'LIVE', 'VERI', 'BMR', 'AISP', 'PRSO', 'BNOX',
+  'EXAI', 'DUOT', 'DATS', 'AEON', 'KITT', 'AMOD', 'MNTS', 'BKSY', 'PL', 'RDW',
+  'SATL', 'SPIR', 'GSAT', 'ASTR', 'LLAP', 'EH', 'EVTL', 'LILM', 'AMPX', 'SLDP',
+  'WULF', 'CIFR', 'IREN', 'HUT', 'CAN', 'BTBT', 'HIVE', 'CORZ', 'BITF', 'SDIG',
+  'MIGI', 'ARBK', 'DMGI', 'DGHI', 'CLOV', 'OPEN', 'TLRY', 'CGC', 'SNDL', 'PLUG',
+  'FCEL', 'BE', 'BLDP', 'HYSR', 'STEM', 'CHPT', 'EVGO', 'BLNK', 'WBX', 'FREY',
+  'MVST', 'SES', 'RUN', 'NOVA', 'ARRY', 'SHLS', 'FLNC', 'QS', 'LC', 'MQ',
+  'PAY', 'ALKT', 'NCNO', 'RELY', 'FUBO', 'LMND', 'ROOT', 'UP', 'BOWL', 'NKLA',
+  'SUNW', 'SPI', 'OEG', 'WWR', 'AMTX', 'GEVO', 'CLNE', 'ABML', 'AREC', 'CBAT',
+  'DPW', 'POLA', 'SOL', 'JKS', 'MAXN', 'FTCI', 'CETY', 'OPTT', 'ASTI', 'SING',
+  'SIRC', 'OZSC', 'TSNP', 'ILUS', 'ALPP', 'AABB', 'HMBL', 'FERN', 'EEENF', 'MDMP',
+  'RGBP', 'NWBO', 'CYDY', 'PHIL', 'HCMC', 'MJWL', 'FORW', 'KYNC', 'GTII', 'FNGR',
+  'COSM', 'HLBZ', 'APRN', 'TUEM', 'WE', 'REV', 'AVCT', 'TTOO', 'BBBYQ', 'PRTYQ',
+  'CRKN', 'CRBP', 'CYTO', 'MNMD', 'ATAI', 'RXRX', 'SDGR', 'BLUE', 'FATE', 'KYMR',
+  'ARVN', 'TGTX', 'KROS', 'IMTX', 'VERV', 'ADTX', 'BCAB', 'DAWN', 'PRAX', 'ABCL',
+  'TARS', 'OCUL', 'GLPG', 'ALT', 'SMMT', 'JANX', 'CPRX', 'ACAD', 'BBIO', 'EDIT',
+  'BEAM', 'NTLA', 'CRSP', 'VKTX', 'MDGL', 'INSM', 'RARE', 'AXSM', 'AGTC', 'AGEN',
+  'AKBA', 'ALBO', 'ALDX', 'ALRN', 'AMRN', 'ANAB', 'APLS', 'APVO', 'ARAV', 'ARDX',
+  'ARQT', 'ATRA', 'AVEO', 'AVRO', 'AXLA', 'BCRX', 'BPMC', 'CADL', 'CALT', 'CARA',
+  'CDAK', 'CDTX', 'CDXC', 'CELC', 'CLSD', 'CMRX', 'CNTB', 'CRTX', 'CTIC', 'CTMX',
+  'CUE', 'CVAC', 'CYCN', 'DBTX', 'DRMA', 'DSGN', 'DVAX', 'DYAI', 'EIGR', 'ELOX',
+  'ENGN', 'ENTX', 'EOLS', 'EPZM', 'EQ', 'ERAS', 'ESPR', 'ETTX', 'EVLO', 'EYEN',
+  'EYPT', 'FBIO', 'FDMT', 'FGEN', 'FHTX', 'FLGT', 'FMTX', 'FPRX', 'FREQ', 'KOSS',
+  'EXPR', 'BB', 'NOK', 'SPCE', 'LCID', 'RIVN', 'MARA', 'RIOT', 'CLSK', 'OKLO',
+  'SMR', 'NNE', 'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS', 'LICN',
+  'HUDI', 'TOP', 'MEGL', 'HKD', 'AMTD', 'JZ', 'ATXG', 'ILAG', 'STG', 'GDC',
+  'WNW', 'WAFU', 'EJH', 'KXIN', 'UXIN', 'AIHS', 'METX', 'BKKT', 'BTCS', 'EQOS',
+  'ISPC', 'LGVN', 'BFRI', 'PPSI', 'PTPI', 'RELI', 'CRTD', 'AHPI', 'SOPA', 'BIMI',
+  'ALLR', 'APOP', 'ARMP', 'ATNF', 'AVTX', 'AXDX', 'BCTX', 'BDSX', 'BIOL', 'BNGO',
+  'BNTC', 'BPSR', 'BRQS', 'BSFC', 'BTTR', 'BVXV', 'BYRN', 'CAPR', 'CATB', 'CBAK',
+  'CBLI', 'CBNT', 'CEMI', 'CFRX', 'CHEK', 'CIDM', 'CLRB', 'CLRO', 'CLVR', 'CMCM',
+  'CMPI', 'CNXA', 'COCP', 'CPHI', 'CPSH', 'CRIS', 'CRMD', 'CRSA', 'CRVO', 'CTHR',
+  'CTIB', 'CTXR', 'CURV', 'CUTR', 'CYAN', 'CYRN', 'DARE', 'DGLY', 'DHX', 'DLPN',
+  'DRIO', 'DSS', 'DYNT', 'EAST', 'EBR', 'EDSA', 'EKSO', 'ELSE', 'EMAN', 'EMKR',
+  'ENDP', 'ENG', 'ENSC', 'ENTG', 'ENVB', 'EPIX', 'EPRX', 'EQS', 'ERII', 'EVOK',
+  'EXFO', 'EYES', 'FAMI', 'FARO', 'FCUV', 'FFHL', 'FLL', 'FONR', 'FORA', 'FORD',
+  'FOSL', 'FRPH', 'FSI', 'FTEK', 'FTFT', 'FULC', 'FVE', 'FWP', 'GALT', 'GBR',
+  'GENC', 'GIFI', 'GLBS', 'GLMD', 'GLSI', 'GLTO', 'GMC', 'GMDA', 'GNE', 'GNPX',
+  'GOVX', 'GP', 'GPP', 'GPRE', 'GPRO', 'GRI', 'GROW', 'GRPN', 'GRTX', 'GSIT',
+  'GTHX', 'GTIM', 'GTX', 'HALL', 'HARP', 'HAYN', 'HBIO', 'HCAT', 'HDSN', 'HEAR',
+  'HEPA', 'HFBL', 'HFFG', 'HIBB', 'HIHO', 'HIMX', 'HLTH', 'HNRG', 'HOFT', 'HOOK',
+  'HOTH', 'HPK', 'APLD', 'MNDR', 'VERB', 'NRSN', 'BFRG', 'PLX', 'TRKA', 'TENX',
+  'ZAPP', 'ASTS', 'RKLB', 'NXT', 'WVE', 'INOD', 'NNDM', 'SMCI', 'COIN', 'MSTR'
+];
+
+export const MASTER_US_500_UNIVERSE: string[] = Array.from(new Set(RAW_500_UNIVERSE));
+
+// Helper: Ensure preset lists are strictly unique
+function dedupeList(list: string[]): string[] {
+  return Array.from(new Set(list));
+}
+
+// Preset Watchlists categorized strictly by strategy & trade style (All Focused on Sub-$10 Momentum)
+export const PRESET_WATCHLISTS: Record<string, string[]> = {
+  all_500_universe: MASTER_US_500_UNIVERSE,
+  triple_alignment_supernovas: dedupeList([
+    'SOUN', 'BBAI', 'IONQ', 'HOLO', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR',
+    'WULF', 'CIFR', 'IREN', 'HUT', 'CAN', 'BTBT', 'CORZ', 'BITF', 'SDIG', 'MIGI',
+    'CRKN', 'CRBP', 'CYTO', 'MNMD', 'ATAI', 'RXRX', 'SDGR', 'BLUE', 'FATE', 'KYMR',
+    'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS', 'LICN', 'HUDI', 'TOP',
+    'MARA', 'RIOT', 'CLSK', 'OKLO', 'SMR', 'NNE', 'ASTS', 'RKLB', 'ACHR', 'JOBY'
+  ]),
+  minervini_stage2: dedupeList([
+    'SOUN', 'BBAI', 'IONQ', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR', 'LUNR', 'TEM',
+    'MARA', 'RIOT', 'CLSK', 'CIFR', 'IREN', 'WULF', 'HUT', 'CORZ', 'BITF', 'SDIG',
+    'OPEN', 'CLOV', 'PLUG', 'STEM', 'CHPT', 'RUN', 'NOVA', 'OKLO', 'SMR', 'NNE',
+    'ASTS', 'RKLB', 'ACHR', 'JOBY', 'ONDS', 'MVIS', 'LAZR', 'AEVA', 'OUST', 'ATOM'
+  ]),
+  pocket_pivot_whales: dedupeList([
+    'HOLO', 'SOUN', 'BBAI', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR', 'WULF',
+    'CIFR', 'IREN', 'HUT', 'CAN', 'BTBT', 'HIVE', 'CORZ', 'BITF', 'SDIG', 'MIGI',
+    'CRKN', 'CRBP', 'CYTO', 'MNMD', 'ATAI', 'RXRX', 'SDGR', 'BLUE', 'FATE', 'KYMR',
+    'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS', 'LICN', 'HUDI', 'TOP'
+  ]),
+  vwap_adx_breakout: dedupeList([
+    'SOUN', 'BBAI', 'IONQ', 'HOLO', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR',
+    'ACHR', 'JOBY', 'BTAI', 'ONDS', 'UAVS', 'VERO', 'GDTC', 'EFTR', 'CXAI', 'INVO',
+    'WULF', 'CIFR', 'IREN', 'HUT', 'CAN', 'BTBT', 'HIVE', 'CORZ', 'BITF', 'SDIG',
+    'CRKN', 'CRBP', 'CYTO', 'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS'
+  ]),
+  under_10_explosions: dedupeList([
+    'SOUN', 'BBAI', 'IONQ', 'HOLO', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR',
+    'ACHR', 'JOBY', 'BTAI', 'ONDS', 'UAVS', 'VERO', 'GDTC', 'EFTR', 'CXAI', 'INVO',
+    'VSEE', 'KSCP', 'CJET', 'VLCN', 'MVIS', 'LAZR', 'AEVA', 'OUST', 'SOND', 'TEM',
+    'AIRS', 'MNTX', 'GFAI', 'SIDU', 'RDHL', 'FFIE', 'MULN', 'WISH', 'DNA', 'ENVX',
+    'WULF', 'CIFR', 'IREN', 'HUT', 'CAN', 'BTBT', 'HIVE', 'CORZ', 'BITF', 'SDIG',
+    'CLOV', 'OPEN', 'TLRY', 'CGC', 'SNDL', 'PLUG', 'FCEL', 'BE', 'BLDP', 'HYSR',
+    'CRKN', 'CRBP', 'CYTO', 'MNMD', 'ATAI', 'RXRX', 'SDGR', 'BLUE', 'FATE', 'KYMR',
+    'KOSS', 'EXPR', 'BB', 'NOK', 'SPCE', 'LCID', 'RIVN', 'MARA', 'RIOT', 'CLSK',
+    'OKLO', 'SMR', 'NNE', 'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS'
+  ]),
+  low_float_runners: dedupeList([
+    'HOLO', 'SOUN', 'BBAI', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR', 'WULF',
+    'CLSK', 'CAN', 'BTBT', 'BTAI', 'ONDS', 'UAVS', 'VERO', 'GDTC', 'EFTR', 'MARA',
+    'CXAI', 'INVO', 'VSEE', 'KSCP', 'CJET', 'VLCN', 'MVIS', 'LAZR', 'AEVA', 'OUST',
+    'CIFR', 'IREN', 'HUT', 'SOND', 'TEM', 'AIRS', 'MNTX', 'GFAI', 'SIDU', 'RDHL',
+    'CRKN', 'CRBP', 'CYTO', 'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS',
+    'LICN', 'HUDI', 'TOP', 'MEGL', 'HKD', 'AMTD', 'JZ', 'ATXG', 'ILAG', 'STG'
+  ]),
+  ttm_squeeze_explosions: dedupeList([
+    'SOUN', 'BBAI', 'IONQ', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR', 'WULF',
+    'CIFR', 'IREN', 'HUT', 'CAN', 'BTBT', 'HIVE', 'CORZ', 'BITF', 'SDIG', 'MIGI',
+    'CLOV', 'OPEN', 'TLRY', 'CGC', 'SNDL', 'PLUG', 'FCEL', 'BE', 'BLDP', 'HYSR',
+    'STEM', 'CHPT', 'EVGO', 'BLNK', 'WBX', 'FREY', 'MVST', 'SES', 'RUN', 'NOVA',
+    'DNA', 'ENVX', 'QS', 'LC', 'MQ', 'PAY', 'ALKT', 'NCNO', 'RELY', 'FUBO'
+  ]),
+  short_squeeze_candidates: dedupeList([
+    'HOLO', 'OPEN', 'CLOV', 'WISH', 'PLUG', 'FFIE', 'MULN', 'CHPT', 'EVGO', 'SOUN',
+    'BLNK', 'TLRY', 'CGC', 'SNDL', 'FUBO', 'LMND', 'ROOT', 'UP', 'BOWL', 'RUN',
+    'NOVA', 'WULF', 'CIFR', 'IREN', 'CAN', 'BTBT', 'CORZ', 'CLSK', 'MARA', 'RIOT',
+    'LCID', 'RIVN', 'NKLA', 'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS',
+    'KOSS', 'EXPR', 'BB', 'NOK', 'SPCE', 'CRKN', 'CRBP', 'CYTO', 'MNMD', 'ATAI'
+  ]),
+  premarket_movers: dedupeList([
+    'SOUN', 'BBAI', 'IONQ', 'HOLO', 'LUNR', 'RGTI', 'POET', 'QUBT', 'QBTS', 'AEHR',
+    'WULF', 'CIFR', 'IREN', 'HUT', 'CAN', 'BTBT', 'HIVE', 'CORZ', 'BITF', 'SDIG',
+    'CRKN', 'CRBP', 'CYTO', 'MNMD', 'ATAI', 'RXRX', 'SDGR', 'BLUE', 'FATE', 'KYMR',
+    'PEGY', 'SMX', 'GTEC', 'LUCY', 'MRAI', 'CPOP', 'WLGS', 'LICN', 'HUDI', 'TOP'
+  ]),
+  tech_ai_momentum: dedupeList([
+    'SOUN', 'BBAI', 'IONQ', 'RGTI', 'QUBT', 'QBTS', 'POET', 'TEM', 'GFAI', 'CXAI',
+    'INVO', 'VSEE', 'KSCP', 'CJET', 'VLCN', 'MVIS', 'LAZR', 'AEVA', 'OUST', 'SOND',
+    'AIRS', 'MNTX', 'SIDU', 'RDHL', 'DNA', 'ENVX', 'ATOM', 'KOPN', 'VUZI', 'MARK',
+    'WKEY', 'BTCM', 'SOS', 'EBON', 'NCTY', 'ANY', 'AITX', 'CYNG', 'POAI', 'ICU'
+  ])
+};
+
+// Query dynamic tickers from Yahoo Finance Screener
+export async function fetchDynamicScreenerTickers(scrId: string = 'day_gainers', count: number = 60): Promise<string[]> {
+  try {
+    const url = `https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?formatted=false&scrIds=${scrId}&count=${count}`;
+    const headers = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'application/json'
+    };
+    const res = await fetch(url, { headers });
+    if (!res.ok) return [];
+    const data = await res.json() as any;
+    const quotes = data?.finance?.result?.[0]?.quotes || [];
+    return quotes.map((q: any) => q.symbol).filter((s: any) => typeof s === 'string' && !s.includes('^') && !s.includes('='));
+  } catch (e) {
+    return [];
+  }
+}
+
+interface YahooChartResult {
+  meta: {
+    symbol: string;
+    regularMarketPrice: number;
+    chartPreviousClose?: number;
+    previousClose?: number;
+    shortName?: string;
+  };
+  timestamp: number[];
+  indicators: {
+    quote: Array<{
+      open: number[];
+      high: number[];
+      low: number[];
+      close: number[];
+      volume: number[];
+    }>;
+  };
+}
+
+// Yahoo Crumb & Cookie Session Manager to reliably retrieve real official float & statistic metrics
+let cachedYahooCookie = '';
+let cachedYahooCrumb = '';
+let lastCrumbFetchTime = 0;
+let crumbInitPromise: Promise<{ cookie: string; crumb: string }> | null = null;
+
+async function getYahooCrumbAndCookie(): Promise<{ cookie: string; crumb: string }> {
+  const now = Date.now();
+  if (cachedYahooCrumb && cachedYahooCookie && now - lastCrumbFetchTime < 3600000) {
+    return { cookie: cachedYahooCookie, crumb: cachedYahooCrumb };
+  }
+
+  if (crumbInitPromise) {
+    return crumbInitPromise;
+  }
+
+  crumbInitPromise = (async () => {
+    try {
+      const cookieRes = await fetch('https://fc.yahoo.com', {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        }
+      });
+      const setCookie = cookieRes.headers.get('set-cookie');
+      if (setCookie) {
+        cachedYahooCookie = setCookie;
+      }
+
+      const crumbRes = await fetch('https://query2.finance.yahoo.com/v1/test/getcrumb', {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          'Cookie': cachedYahooCookie
+        }
+      });
+      if (crumbRes.ok) {
+        const crumb = await crumbRes.text();
+        if (crumb && !crumb.includes('<html') && crumb.length < 50) {
+          cachedYahooCrumb = crumb.trim();
+          lastCrumbFetchTime = Date.now();
+        }
+      }
+    } catch (err) {
+      console.error('Yahoo Crumb session retrieval error:', err);
+    } finally {
+      crumbInitPromise = null;
+    }
+    return { cookie: cachedYahooCookie, crumb: cachedYahooCrumb };
+  })();
+
+  return crumbInitPromise;
+}
+
+// Fetch historical chart and summary data using authenticated public Yahoo Finance endpoints
+export async function fetchStockData(ticker: string): Promise<StockMetric | null> {
+  const symbol = ticker.toUpperCase().trim();
+  if (!symbol) return null;
+
+  try {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=1y&interval=1d&includePrePost=true`;
+    const headers = {
+      'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+      'Accept': 'application/json'
+    };
+
+    const res = await fetch(url, { headers });
+    if (!res.ok) {
+      return null;
+    }
+
+    const data = await res.json() as { chart?: { result?: YahooChartResult[] } };
+    if (!data.chart || !data.chart.result || data.chart.result.length === 0) {
+      return null;
+    }
+
+    const result = data.chart.result[0];
+    const timestamps = result.timestamp || [];
+    const quote = result.indicators.quote[0];
+    if (!timestamps.length || !quote || !quote.close) {
+      return null;
+    }
+
+    // Filter valid candles
+    const validCandles: {
+      time: number;
+      date: string;
+      open: number;
+      high: number;
+      low: number;
+      close: number;
+      volume: number;
+    }[] = [];
+
+    for (let i = 0; i < timestamps.length; i++) {
+      const o = quote.open[i];
+      const h = quote.high[i];
+      const l = quote.low[i];
+      const c = quote.close[i];
+      const v = quote.volume[i] || 0;
+
+      if (o != null && h != null && l != null && c != null && !isNaN(c)) {
+        validCandles.push({
+          time: timestamps[i],
+          date: new Date(timestamps[i] * 1000).toISOString().split('T')[0],
+          open: Number(o.toFixed(2)),
+          high: Number(h.toFixed(2)),
+          low: Number(l.toFixed(2)),
+          close: Number(c.toFixed(2)),
+          volume: v
+        });
+      }
+    }
+
+    if (validCandles.length < 25) {
+      return null;
+    }
+
+    // Fetch official summary profile, free float & key statistics using crumb authenticated session
+    let floatShares: number | undefined;
+    let shortPercent: number | undefined;
+    let marketCap: number | undefined;
+    let sector = 'Technology/Momentum';
+    let companyName = result.meta.shortName || symbol;
+
+    try {
+      const { cookie, crumb } = await getYahooCrumbAndCookie();
+      const crumbQuery = crumb ? `&crumb=${encodeURIComponent(crumb)}` : '';
+      const summaryUrl = `https://query2.finance.yahoo.com/v10/finance/quoteSummary/${symbol}?modules=defaultKeyStatistics,summaryDetail,assetProfile,price${crumbQuery}`;
+      
+      const sumRes = await fetch(summaryUrl, {
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
+          ...(cookie ? { 'Cookie': cookie } : {})
+        }
+      });
+
+      if (sumRes.ok) {
+        const sumData = await sumRes.json() as {
+          quoteSummary?: {
+            result?: Array<{
+              defaultKeyStatistics?: {
+                floatShares?: { raw?: number };
+                sharesOutstanding?: { raw?: number };
+                shortPercentOfFloat?: { raw?: number };
+                sharesShort?: { raw?: number };
+              };
+              summaryDetail?: {
+                marketCap?: { raw?: number };
+                previousClose?: { raw?: number };
+              };
+              assetProfile?: {
+                sector?: string;
+                industry?: string;
+              };
+              price?: {
+                shortName?: string;
+                longName?: string;
+              };
+            }>;
+          };
+        };
+
+        const stats = sumData.quoteSummary?.result?.[0]?.defaultKeyStatistics;
+        const detail = sumData.quoteSummary?.result?.[0]?.summaryDetail;
+        const profile = sumData.quoteSummary?.result?.[0]?.assetProfile;
+        const priceObj = sumData.quoteSummary?.result?.[0]?.price;
+
+        if (stats?.floatShares?.raw && stats.floatShares.raw > 0) {
+          floatShares = stats.floatShares.raw;
+        } else if (stats?.sharesOutstanding?.raw && stats.sharesOutstanding.raw > 0) {
+          floatShares = Math.round(stats.sharesOutstanding.raw * 0.88);
+        }
+
+        if (stats?.shortPercentOfFloat?.raw) shortPercent = stats.shortPercentOfFloat.raw;
+        if (detail?.marketCap?.raw) marketCap = detail.marketCap.raw;
+        if (profile?.sector) sector = profile.sector;
+        if (priceObj?.shortName || priceObj?.longName) {
+          companyName = priceObj.shortName || priceObj.longName || companyName;
+        }
+      }
+    } catch {
+      // Non-blocking fallback
+    }
+
+    // Quantitative Calculations
+    const n = validCandles.length;
+    const closes = validCandles.map(c => c.close);
+    const highs = validCandles.map(c => c.high);
+    const lows = validCandles.map(c => c.low);
+    const volumes = validCandles.map(c => c.volume);
+
+    // 1. 20-period SMA & Standard Deviation (Bollinger Bands)
+    const bbLength = 20;
+    const bbMult = 2.0;
+    const kcMult = 1.5;
+
+    // Calculate True Range (TR)
+    const trArray: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (i === 0) {
+        trArray.push(highs[i] - lows[i]);
+      } else {
+        const tr = Math.max(
+          highs[i] - lows[i],
+          Math.abs(highs[i] - closes[i - 1]),
+          Math.abs(lows[i] - closes[i - 1])
+        );
+        trArray.push(tr);
+      }
+    }
+
+    const calculatedHistory = validCandles.map((c, i) => {
+      if (i < bbLength - 1) {
+        return {
+          date: c.date,
+          open: c.open,
+          high: c.high,
+          low: c.low,
+          close: c.close,
+          volume: c.volume,
+          bbUpper: c.close,
+          bbLower: c.close,
+          kcUpper: c.close,
+          kcLower: c.close,
+          sma20: c.close,
+          squeezeOn: false,
+          momentum: 0
+        };
+      }
+
+      const sliceClose = closes.slice(i - bbLength + 1, i + 1);
+      const sma = sliceClose.reduce((a, b) => a + b, 0) / bbLength;
+      const variance = sliceClose.reduce((a, b) => a + Math.pow(b - sma, 2), 0) / bbLength;
+      const std = Math.sqrt(variance);
+      const bbUpper = sma + bbMult * std;
+      const bbLower = sma - bbMult * std;
+
+      const sliceTR = trArray.slice(i - bbLength + 1, i + 1);
+      const atr = sliceTR.reduce((a, b) => a + b, 0) / bbLength;
+      const kcUpper = sma + kcMult * atr;
+      const kcLower = sma - kcMult * atr;
+
+      // Squeeze On condition: Bollinger bands inside Keltner Channel
+      const squeezeOn = bbLower > kcLower && bbUpper < kcUpper;
+
+      // Momentum delta
+      const sliceHigh = Math.max(...highs.slice(i - bbLength + 1, i + 1));
+      const sliceLow = Math.min(...lows.slice(i - bbLength + 1, i + 1));
+      const mid = ((sliceHigh + sliceLow) / 2 + sma) / 2;
+      const mom = c.close - mid;
+
+      return {
+        date: c.date,
+        open: c.open,
+        high: c.high,
+        low: c.low,
+        close: c.close,
+        volume: c.volume,
+        bbUpper: Number(bbUpper.toFixed(2)),
+        bbLower: Number(bbLower.toFixed(2)),
+        kcUpper: Number(kcUpper.toFixed(2)),
+        kcLower: Number(kcLower.toFixed(2)),
+        sma20: Number(sma.toFixed(2)),
+        squeezeOn,
+        momentum: Number(mom.toFixed(2))
+      };
+    });
+
+    const last = calculatedHistory[calculatedHistory.length - 1];
+    const prev = calculatedHistory[calculatedHistory.length - 2];
+
+    // Current price & volume metrics
+    const currentPrice = last.close;
+    const prevClose = prev.close;
+    const priceChange = currentPrice - prevClose;
+    const priceChangePct = Number(((priceChange / prevClose) * 100).toFixed(2));
+    const currentVolume = last.volume;
+
+    // 20-day Average Volume & Time-Normalized Relative Volume (RVOL)
+    const recent20Volumes = volumes.slice(-20);
+    const avgVolume20 = Math.round(recent20Volumes.reduce((a, b) => a + b, 0) / recent20Volumes.length);
+    
+    // Determine Current US Market Phase and Time-of-day normalization for intraday RVOL
+    let expectedVolumeFraction = 1.0;
+    let marketPhase: 'PRE_MARKET' | 'REGULAR' | 'POST_MARKET' | 'CLOSED' = 'REGULAR';
+    try {
+      const now = new Date();
+      // Format current time in America/New_York
+      const nyTimeStr = now.toLocaleTimeString('en-US', { timeZone: 'America/New_York', hour12: false });
+      const [hStr, mStr] = nyTimeStr.split(':');
+      const hour = parseInt(hStr, 10);
+      const min = parseInt(mStr, 10);
+      const currentMinuteOfDay = hour * 60 + min;
+      const preMarketOpenMinute = 4 * 60;   // 4:00 AM EST = 240
+      const marketOpenMinute = 9 * 60 + 30; // 9:30 AM EST = 570
+      const marketCloseMinute = 16 * 60;    // 4:00 PM EST = 960
+      const postMarketCloseMinute = 20 * 60; // 8:00 PM EST = 1200
+
+      if (currentMinuteOfDay >= preMarketOpenMinute && currentMinuteOfDay < marketOpenMinute) {
+        marketPhase = 'PRE_MARKET';
+        // In pre-market, volume is a fraction of full day. Expected volume is typically 5% to 15%
+        const preMarketElapsed = currentMinuteOfDay - preMarketOpenMinute;
+        expectedVolumeFraction = Math.min(0.20, Math.max(0.02, (preMarketElapsed / 330) * 0.15));
+      } else if (currentMinuteOfDay >= marketOpenMinute && currentMinuteOfDay <= marketCloseMinute) {
+        marketPhase = 'REGULAR';
+        const elapsedMinutes = Math.max(15, currentMinuteOfDay - marketOpenMinute);
+        // Standard U-shape volume distribution curve weighting (higher at open and close)
+        const elapsedFraction = elapsedMinutes / 390;
+        // Volume front-loaded in US momentum: ~30% in first hour (60 min = 0.15 time, 0.30 vol)
+        expectedVolumeFraction = Math.min(1.0, Math.max(0.1, Math.pow(elapsedFraction, 0.75)));
+      } else if (currentMinuteOfDay > marketCloseMinute && currentMinuteOfDay <= postMarketCloseMinute) {
+        marketPhase = 'POST_MARKET';
+        expectedVolumeFraction = 1.0;
+      } else {
+        marketPhase = 'CLOSED';
+        expectedVolumeFraction = 1.0;
+      }
+    } catch {
+      expectedVolumeFraction = 1.0;
+    }
+
+    const normalizedAvgVolume = avgVolume20 * expectedVolumeFraction;
+    const rvol = normalizedAvgVolume > 0 ? Number((currentVolume / normalizedAvgVolume).toFixed(2)) : 1.0;
+
+    // Advanced Supernova Pillar 1: Float Rotation & Free Float Scarcity
+    const floatM = floatShares ? floatShares / 1_000_000 : undefined;
+    const floatTurnoverRatio = (floatShares && floatShares > 0) 
+      ? Number((currentVolume / floatShares).toFixed(2)) 
+      : undefined;
+
+    // Advanced Supernova Pillar 2: Volume Velocity (Comparing recent 5-candle volume vs 20-period baseline)
+    const recent5Vol = volumes.slice(-5).reduce((a, b) => a + b, 0) / 5;
+    const volumeVelocity = avgVolume20 > 0 ? Number((recent5Vol / avgVolume20).toFixed(2)) : 1.0;
+
+    // Advanced Supernova Pillar 3: Squeeze Pressure Index (Short % * RVOL)
+    const shortPctVal = shortPercent ? shortPercent * 100 : 0;
+    const squeezePressureIndex = Number(((shortPctVal * Math.min(rvol, 10)) / 10).toFixed(1));
+
+    // Squeeze duration count
+    let squeezeStreak = 0;
+    for (let i = calculatedHistory.length - 1; i >= 0; i--) {
+      if (calculatedHistory[i].squeezeOn) {
+        squeezeStreak++;
+      } else {
+        break;
+      }
+    }
+
+    // 2. Institutional Money Flow (CMF 20)
+    let mfVolumeSum = 0;
+    let volSum = 0;
+    for (let i = n - 20; i < n; i++) {
+      const h = highs[i];
+      const l = lows[i];
+      const cl = closes[i];
+      const v = volumes[i];
+      const range = h - l || 0.001;
+      const multiplier = ((cl - l) - (h - cl)) / range;
+      mfVolumeSum += multiplier * v;
+      volSum += v;
+    }
+    const cmf20 = volSum > 0 ? Number((mfVolumeSum / volSum).toFixed(3)) : 0;
+
+    // 3. OBV trend (OBV > 20-period EMA of OBV)
+    let obv = 0;
+    const obvSeries: number[] = [];
+    for (let i = 0; i < n; i++) {
+      if (i === 0) {
+        obv = volumes[i];
+      } else {
+        if (closes[i] > closes[i - 1]) obv += volumes[i];
+        else if (closes[i] < closes[i - 1]) obv -= volumes[i];
+      }
+      obvSeries.push(obv);
+    }
+    const obvRecent = obvSeries.slice(-20);
+    const obvAvg = obvRecent.reduce((a, b) => a + b, 0) / obvRecent.length;
+    const obvBullish = obvSeries[obvSeries.length - 1] > obvAvg;
+
+    // 4. Mark Minervini Volatility Contraction Pattern (VCP) & 8-Point Trend Template (Stage 2 Uptrend)
+    let vcpDetected = false;
+    let vcpContractionPercent = 0;
+    if (n >= 35) {
+      const t1H = Math.max(...highs.slice(-35, -20));
+      const t1L = Math.min(...lows.slice(-35, -20));
+      const t1C = (t1H - t1L) / (t1H || 1);
+
+      const t2H = Math.max(...highs.slice(-20, -10));
+      const t2L = Math.min(...lows.slice(-20, -10));
+      const t2C = (t2H - t2L) / (t2H || 1);
+
+      const t3H = Math.max(...highs.slice(-10));
+      const t3L = Math.min(...lows.slice(-10));
+      const t3C = (t3H - t3L) / (t3H || 1);
+
+      vcpContractionPercent = Number((t3C * 100).toFixed(1));
+      if (t1C > t2C && t2C > t3C && t3C < 0.12) {
+        vcpDetected = true;
+      }
+    }
+
+    // 4.1 Mark Minervini 8-Point Trend Template Calculations
+    const sma50 = n >= 50 ? Number((closes.slice(-50).reduce((a, b) => a + b, 0) / 50).toFixed(2)) : undefined;
+    const sma150 = n >= 150 ? Number((closes.slice(-150).reduce((a, b) => a + b, 0) / 150).toFixed(2)) : (n >= 50 ? sma50 : undefined);
+    const sma200 = n >= 200 ? Number((closes.slice(-200).reduce((a, b) => a + b, 0) / 200).toFixed(2)) : (sma150 || sma50);
+    const sma200_20d = (n >= 220 && sma200) ? Number((closes.slice(-220, -20).reduce((a, b) => a + b, 0) / 200).toFixed(2)) : sma200;
+
+    const high52w = Number(Math.max(...highs).toFixed(2));
+    const low52w = Number(Math.min(...lows).toFixed(2));
+
+    const minerviniDetails = {
+      priceAbove150and200SMA: Boolean(sma150 && sma200 && currentPrice > sma150 && currentPrice > sma200),
+      sma150Above200: Boolean(sma150 && sma200 && sma150 > sma200),
+      sma200TrendingUp: Boolean(sma200 && sma200_20d && sma200 >= sma200_20d * 0.99),
+      sma50Above150and200: Boolean(sma50 && sma150 && sma200 && sma50 > sma150 && sma50 > sma200),
+      priceAbove50SMA: Boolean(sma50 && currentPrice > sma50),
+      above52wLowBy25Pct: Boolean(low52w > 0 && currentPrice >= low52w * 1.25),
+      within25PctOf52wHigh: Boolean(high52w > 0 && currentPrice >= high52w * 0.75),
+      rsRatingBullish: Boolean(closes.slice(-65).length > 0 ? currentPrice > closes.slice(-65)[0] : true)
+    };
+
+    const minerviniConditions = Object.values(minerviniDetails);
+    const minerviniScore = minerviniConditions.filter(Boolean).length;
+    const minerviniStage2Pass = minerviniScore >= 6;
+
+    // 4.2 Pocket Pivot Institutional Signal (Dr. Chris Kacher & Gil Morales)
+    const downCandleVols: number[] = [];
+    const lookbackStart = Math.max(0, n - 11);
+    for (let k = lookbackStart; k < n - 1; k++) {
+      if (closes[k] < closes[k - 1] || closes[k] < validCandles[k].open) {
+        downCandleVols.push(volumes[k]);
+      }
+    }
+    const maxDownVolume10d = downCandleVols.length > 0 ? Math.max(...downCandleVols) : Math.round(avgVolume20 * 0.75);
+    const isUpDay = currentPrice >= prevClose || (validCandles[n - 1].close >= validCandles[n - 1].open);
+    const pocketPivotVolumeRatio = maxDownVolume10d > 0 ? Number((currentVolume / maxDownVolume10d).toFixed(2)) : 1.0;
+    const pocketPivotDetected = isUpDay && currentVolume > maxDownVolume10d && (sma50 ? currentPrice >= sma50 * 0.98 : currentPrice >= last.sma20 * 0.98);
+
+    // 4.3 Intraday VWAP & True ADX 14 (PKScreener & Real-Time Engine)
+    let typicalVolSum = 0;
+    let totalVwapVol = 0;
+    const vwapLookback = Math.min(20, n);
+    for (let k = n - vwapLookback; k < n; k++) {
+      const tp = (highs[k] + lows[k] + closes[k]) / 3;
+      typicalVolSum += tp * volumes[k];
+      totalVwapVol += volumes[k];
+    }
+    const vwap = totalVwapVol > 0 ? Number((typicalVolSum / totalVwapVol).toFixed(2)) : currentPrice;
+    const isAboveVWAP = currentPrice >= vwap;
+
+    // 14-period Wilder-smoothed ADX Calculation
+    const adxPeriod = 14;
+    let plusDM14 = 0;
+    let minusDM14 = 0;
+    let tr14 = 0;
+    const dxArray: number[] = [];
+
+    for (let k = 1; k < n; k++) {
+      const upMove = highs[k] - highs[k - 1];
+      const downMove = lows[k - 1] - lows[k];
+      const pdm = (upMove > downMove && upMove > 0) ? upMove : 0;
+      const mdm = (downMove > upMove && downMove > 0) ? downMove : 0;
+      const tr = Math.max(
+        highs[k] - lows[k],
+        Math.abs(highs[k] - closes[k - 1]),
+        Math.abs(lows[k] - closes[k - 1])
+      );
+
+      if (k <= adxPeriod) {
+        plusDM14 += pdm;
+        minusDM14 += mdm;
+        tr14 += tr;
+      } else {
+        plusDM14 = plusDM14 - (plusDM14 / adxPeriod) + pdm;
+        minusDM14 = minusDM14 - (minusDM14 / adxPeriod) + mdm;
+        tr14 = tr14 - (tr14 / adxPeriod) + tr;
+      }
+
+      if (k >= adxPeriod && tr14 > 0) {
+        const pDI = (plusDM14 / tr14) * 100;
+        const mDI = (minusDM14 / tr14) * 100;
+        const diSum = pDI + mDI;
+        const dx = diSum > 0 ? (Math.abs(pDI - mDI) / diSum) * 100 : 0;
+        dxArray.push(dx);
+      }
+    }
+
+    const adx14Val = dxArray.length >= adxPeriod 
+      ? dxArray.slice(-adxPeriod).reduce((a, b) => a + b, 0) / adxPeriod 
+      : (dxArray.length > 0 ? dxArray[dxArray.length - 1] : 20);
+    const adx14 = Number(adx14Val.toFixed(1));
+    const plusDI14 = Number(((plusDM14 / (tr14 || 1)) * 100).toFixed(1));
+    const minusDI14 = Number(((minusDM14 / (tr14 || 1)) * 100).toFixed(1));
+
+    const vwapBreakoutDetected = isAboveVWAP && adx14 >= 25 && plusDI14 > minusDI14;
+    const adxTrendStrength: 'SUPER_TREND' | 'STRONG' | 'MODERATE' | 'WEAK' = 
+      adx14 >= 40 ? 'SUPER_TREND' : (adx14 >= 25 ? 'STRONG' : (adx14 >= 20 ? 'MODERATE' : 'WEAK'));
+
+    // 4.4 Microsoft Qlib Alpha Factors & FinRL Reinforcement Metrics
+    const last20Closes = closes.slice(-20);
+    const mean20 = last20Closes.reduce((a, b) => a + b, 0) / 20;
+    const variance20 = last20Closes.reduce((a, b) => a + Math.pow(b - mean20, 2), 0) / 20;
+    const std20 = Math.sqrt(variance20);
+    const volatility20d = Number(((std20 / (mean20 || 1)) * 100).toFixed(1));
+
+    const c5dAgo = n >= 6 ? closes[n - 6] : closes[0];
+    const returnMom5d = Number((((currentPrice - c5dAgo) / (c5dAgo || 1)) * 100).toFixed(1));
+
+    const c20dAgo = n >= 21 ? closes[n - 21] : closes[0];
+    const returnMom20d = Number((((currentPrice - c20dAgo) / (c20dAgo || 1)) * 100).toFixed(1));
+
+    let sumX = 0, sumY = 0, sumXY = 0, sumXX = 0;
+    for (let i = 0; i < 20; i++) {
+      const x = i;
+      const y = last20Closes[i];
+      sumX += x;
+      sumY += y;
+      sumXY += x * y;
+      sumXX += x * x;
+    }
+    const trendSlope = Number((((20 * sumXY - sumX * sumY) / (20 * sumXX - sumX * sumX)) / (mean20 || 1) * 100).toFixed(2));
+
+    let qlibAlphaRaw = 40;
+    if (returnMom5d > 5) qlibAlphaRaw += 15;
+    if (returnMom20d > 10) qlibAlphaRaw += 15;
+    if (trendSlope > 0.5) qlibAlphaRaw += 15;
+    if (volumeVelocity >= 1.5) qlibAlphaRaw += 15;
+    const qlibAlphaScore = Math.min(99, Math.max(10, qlibAlphaRaw));
+
+    const finrlConfidence = Math.min(98, Math.max(15, Math.round(
+      (minerviniScore / 8) * 30 +
+      (pocketPivotDetected ? 25 : 5) +
+      (vwapBreakoutDetected ? 25 : 10) +
+      (adx14 >= 25 ? 15 : 5) +
+      (rvol >= 2.0 ? 10 : 0)
+    )));
+
+    // 4.5 Triple Alignment Matrix (مصفوفة التطابق الثلاثي المؤسسية)
+    // Pillar 1: Minervini Trend Template (Score >= 5 or Stage 2 Pass)
+    const minerviniAligned = Boolean(minerviniScore >= 5 || minerviniStage2Pass);
+
+    // Pillar 2: Pocket Pivot / Whale Inflow (Pocket Pivot Detected OR Volume Ratio >= 1.15 with positive CMF/OBV)
+    const pocketPivotAligned = Boolean(pocketPivotDetected || (pocketPivotVolumeRatio >= 1.15 && (cmf20 > 0 || obvBullish)));
+
+    // Pillar 3: Kinetic Compression & Momentum Breakout (TTM Squeeze / VCP + VWAP Breakout or ADX >= 22 or RVOL >= 1.8)
+    const compressionBreakoutAligned = Boolean(
+      (last.squeezeOn || squeezeStreak > 0 || vcpDetected || vwapBreakoutDetected) &&
+      (adx14 >= 22 || rvol >= 1.8 || isAboveVWAP)
+    );
+
+    const tripleAlignmentDetails = {
+      minerviniAligned,
+      pocketPivotAligned,
+      compressionBreakoutAligned
+    };
+    const tripleAlignmentScore = [minerviniAligned, pocketPivotAligned, compressionBreakoutAligned].filter(Boolean).length;
+    const tripleAlignment = tripleAlignmentScore === 3;
+
+    // Momentum Direction
+    const momentum = last.momentum;
+    const momentumDirection: 'BULLISH' | 'BEARISH' | 'NEUTRAL' = 
+      momentum > 0.05 ? 'BULLISH' : (momentum < -0.05 ? 'BEARISH' : 'NEUTRAL');
+
+    // 5. Enhanced Quantitative Supernova Probability Scoring System
+    let lowFloatPass = false;
+    let lowFloatScore = 0;
+    let lowFloatLabel = 'غير محدد (Unknown)';
+    let lowFloatVal = 'غير متوفر (N/A)';
+
+    if (floatM !== undefined && floatM > 0) {
+      lowFloatVal = floatM >= 1000 ? `${(floatM / 1000).toFixed(2)}B سهم` : `${floatM.toFixed(1)}M سهم`;
+      if (floatM < 5) {
+        lowFloatPass = true;
+        lowFloatScore = 30; // Maximum micro-float scarcity boost
+        lowFloatLabel = 'شح حاد استثنائي (Ultra-Micro Float < 5M)';
+      } else if (floatM < 10) {
+        lowFloatPass = true;
+        lowFloatScore = 25;
+        lowFloatLabel = 'شح حاد في العرض (Ultra-Low Float < 10M)';
+      } else if (floatM < 25) {
+        lowFloatPass = true;
+        lowFloatScore = 18;
+        lowFloatLabel = 'أسهم حرة منخفضة (Low Float < 25M)';
+      } else if (floatM < 50) {
+        lowFloatScore = 10;
+        lowFloatLabel = 'أسهم حرة متوسطة';
+      } else {
+        lowFloatScore = 4;
+        lowFloatLabel = 'أسهم حرة ضخمة (حركة أبطأ)';
+      }
+    } else {
+      lowFloatPass = false;
+      lowFloatScore = 0;
+      lowFloatLabel = 'بيانات الأسهم الحرة غير معلنة رسمياً';
+      lowFloatVal = 'UNKNOWN';
+    }
+
+    // Pillar 2: Unusual Relative Volume (RVOL) & Volume Velocity
+    let rvolPass = false;
+    let rvolScore = 0;
+    let rvolLabel = 'حجم عادي';
+    if (rvol >= 4.0 || (floatTurnoverRatio && floatTurnoverRatio >= 1.0)) {
+      rvolPass = true;
+      rvolScore = 30; // Extreme rocket volume / complete float rotation
+      rvolLabel = floatTurnoverRatio && floatTurnoverRatio >= 1.0
+        ? `دوران كامل للأسهم الحرة (${floatTurnoverRatio}x الدوران) + RVOL ${rvol}x`
+        : `تدفق استثنائي صاروخي (${rvol}x ضعف المعدل)`;
+    } else if (rvol >= 2.5) {
+      rvolPass = true;
+      rvolScore = 24;
+      rvolLabel = `نشاط سيولة فائق (${rvol}x ضعف المعدل)`;
+    } else if (rvol >= 1.5) {
+      rvolPass = true;
+      rvolScore = 16;
+      rvolLabel = `نشاط سيولة ملحوظ (${rvol}x)`;
+    } else if (rvol >= 1.0) {
+      rvolScore = 8;
+      rvolLabel = `حجم مساوي للمعدل الطبيعي (${rvol}x)`;
+    } else {
+      rvolScore = 3;
+      rvolLabel = `حجم ضعيف/جاف (${rvol}x)`;
+    }
+
+    // Pillar 3: Volatility Squeeze (TTM Squeeze / VCP)
+    let squeezePass = false;
+    let squeezeScore = 0;
+    let squeezeLabel = 'لا يوجد انضغاط';
+    if (last.squeezeOn || squeezeStreak > 0) {
+      squeezePass = true;
+      squeezeScore = 20;
+      squeezeLabel = `انضغاط سعري مشتعل منذ ${squeezeStreak} شمعات`;
+    } else if (vcpDetected) {
+      squeezePass = true;
+      squeezeScore = 18;
+      squeezeLabel = `نمط VCP لتجفيف التذبذب (${vcpContractionPercent}%)`;
+    } else if (calculatedHistory.slice(-5).some(c => c.squeezeOn)) {
+      squeezePass = true;
+      squeezeScore = 12;
+      squeezeLabel = 'خرج حديثاً من انضغاط (انطلاق محتمل)';
+    } else {
+      squeezeScore = 4;
+      squeezeLabel = 'تذبذب مفتوح';
+    }
+
+    // Pillar 4: Institutional Money Flow (CMF + OBV)
+    let flowPass = false;
+    let flowScore = 0;
+    let flowLabel = 'حيادي / سلبي';
+    if (cmf20 > 0.08 && obvBullish) {
+      flowPass = true;
+      flowScore = 10;
+      flowLabel = `تجميع مؤسسي قوي (CMF: +${cmf20})`;
+    } else if (cmf20 > 0.02 || obvBullish) {
+      flowPass = true;
+      flowScore = 6;
+      flowLabel = `تراكم سيولة إيجابي (CMF: ${cmf20})`;
+    } else {
+      flowScore = 2;
+      flowLabel = `غياب التجميع أو ضغط بيع (CMF: ${cmf20})`;
+    }
+
+    // Pillar 5: Short Squeeze Fuel
+    let shortPass = false;
+    let shortScore = 0;
+    let shortLabel = 'شورت منخفض';
+    if (shortPctVal >= 25 || squeezePressureIndex >= 20) {
+      shortPass = true;
+      shortScore = 10;
+      shortLabel = `وقود شورت سكويز خارق (${shortPctVal.toFixed(1)}% | مؤشر الضغط: ${squeezePressureIndex})`;
+    } else if (shortPctVal >= 15) {
+      shortPass = true;
+      shortScore = 7;
+      shortLabel = `نسبة شورت مرتفعة (${shortPctVal.toFixed(1)}%)`;
+    } else if (shortPctVal > 0) {
+      shortScore = 3;
+      shortLabel = `شورت طبيعي (${shortPctVal.toFixed(1)}%)`;
+    } else {
+      shortLabel = 'غير متوفر';
+    }
+
+    // Supernova Multiplier Factor (Bonus points for rare low float + high turnover combinations)
+    let supernovaScore = 0;
+    let supernovaPass = false;
+    let supernovaLabel = 'عادي';
+    if (floatM && floatM < 15 && (rvol >= 3.0 || (floatTurnoverRatio && floatTurnoverRatio >= 0.8))) {
+      supernovaPass = true;
+      supernovaScore = 10; // Bonus multiplier
+      supernovaLabel = `معادلة السوبرنوفا مستوفاة 🚀 (شح + دوران ${floatTurnoverRatio || rvol}x)`;
+    }
+
+    // Triple Alignment Multiplier Boost (Confluence of all 3 highest probability quant drivers)
+    let tripleAlignmentBonus = 0;
+    if (tripleAlignment) {
+      tripleAlignmentBonus = 25; // 3/3 Full confluence gives definitive rocket boost
+    } else if (tripleAlignmentScore === 2) {
+      tripleAlignmentBonus = 12; // 2/3 Alignment
+    }
+
+    const rawScore = lowFloatScore + rvolScore + squeezeScore + flowScore + shortScore + supernovaScore + tripleAlignmentBonus;
+    const explosionScore = tripleAlignment ? Math.max(95, Math.min(100, Math.round(rawScore))) : Math.min(100, Math.round(rawScore));
+
+    // Refined Probability Tiers
+    let probabilityTier: 'SUPERNOVA' | 'HIGH' | 'MODERATE' | 'LOW';
+    if (tripleAlignment || (explosionScore >= 85 && (lowFloatPass || rvolPass))) {
+      probabilityTier = 'SUPERNOVA';
+    } else if (explosionScore >= 70) {
+      probabilityTier = 'HIGH';
+    } else if (explosionScore >= 50) {
+      probabilityTier = 'MODERATE';
+    } else {
+      probabilityTier = 'LOW';
+    }
+
+    // Trade Setup: Entry, Stop-Loss, Targets
+    // Entry trigger = 0.8% above the 10-day high or current price + 1 ATR
+    const tenDayHigh = Math.max(...highs.slice(-10));
+    const entryTrigger = Number((Math.max(currentPrice, tenDayHigh * 1.005)).toFixed(2));
+    
+    // Stop Loss = Below support / 20 SMA or 3-5% risk
+    const tenDayLow = Math.min(...lows.slice(-10));
+    const calculatedStop = Math.max(tenDayLow * 0.985, currentPrice * 0.94);
+    const stopLoss = Number(calculatedStop.toFixed(2));
+    const riskPerShare = Number((entryTrigger - stopLoss).toFixed(2));
+
+    // Target 1 (1:2.5 Risk/Reward) & Target 2 (1:5.0 for explosive runners)
+    const target1 = Number((entryTrigger + (riskPerShare * 2.5)).toFixed(2));
+    const target2 = Number((entryTrigger + (riskPerShare * 5.0)).toFixed(2));
+    const riskRewardRatio = riskPerShare > 0 ? Number(((target1 - entryTrigger) / riskPerShare).toFixed(1)) : 2.5;
+
+    // Dilution Warning check (if micro float & penny price, high dilution risk)
+    let dilutionRisk: 'HIGH' | 'MEDIUM' | 'LOW' = 'LOW';
+    let dilutionWarning = 'مستوى الأمان المالي اعتيادي';
+    if (currentPrice < 3.0 && (floatM && floatM < 10)) {
+      dilutionRisk = 'HIGH';
+      dilutionWarning = 'تحذير: سهم بنّي وشح أسهم - احتمال عروض بيع أسهم مفاجئة (Direct Offering) لتغطية مصاريف الشركة.';
+    } else if (currentPrice < 10.0 && (floatM && floatM < 20)) {
+      dilutionRisk = 'MEDIUM';
+      dilutionWarning = 'تنبيه: حجم أسهم صغير - التزم بوقف خسارة فوري لتجنب تقلبات التخفيف السعري.';
+    }
+
+    return {
+      ticker: symbol,
+      name: companyName,
+      price: currentPrice,
+      change: Number(priceChange.toFixed(2)),
+      changePercent: priceChangePct,
+      volume: currentVolume,
+      avgVolume20,
+      rvol,
+      floatShares,
+      shortPercent: shortPercent ? Number((shortPercent * 100).toFixed(1)) : undefined,
+      marketCap,
+      sector,
+      ttmSqueeze: last.squeezeOn || squeezeStreak > 0,
+      squeezeLength: squeezeStreak,
+      momentum,
+      momentumDirection,
+      cmf20,
+      obvBullish,
+      vcpDetected,
+      vcpContractionPercent,
+      floatTurnoverRatio,
+      volumeVelocity,
+      squeezePressureIndex,
+      marketPhase,
+      minerviniScore,
+      minerviniStage2Pass,
+      minerviniDetails,
+      sma50,
+      sma150,
+      sma200,
+      high52w,
+      low52w,
+      pocketPivotDetected,
+      pocketPivotVolumeRatio,
+      maxDownVolume10d,
+      vwap,
+      isAboveVWAP,
+      vwapBreakoutDetected,
+      adx14,
+      plusDI14,
+      minusDI14,
+      adxTrendStrength,
+      qlibAlphaScore,
+      qlibFactors: {
+        volatility20d,
+        returnMom5d,
+        returnMom20d,
+        volumeAcceleration: volumeVelocity || 1.0,
+        trendSlope
+      },
+      finrlConfidence,
+      tripleAlignment,
+      tripleAlignmentScore,
+      tripleAlignmentDetails,
+      explosionScore,
+      probabilityTier,
+      pillars: {
+        lowFloat: {
+          pass: lowFloatPass,
+          score: lowFloatScore,
+          label: lowFloatLabel,
+          value: lowFloatVal
+        },
+        unusualVolume: {
+          pass: rvolPass,
+          score: rvolScore,
+          label: rvolLabel,
+          value: `${rvol}x RVOL`
+        },
+        volatilitySqueeze: {
+          pass: squeezePass,
+          score: squeezeScore,
+          label: squeezeLabel,
+          value: last.squeezeOn ? `انضغاط (${squeezeStreak}د)` : (vcpDetected ? `VCP ${vcpContractionPercent}%` : 'لا يوجد')
+        },
+        institutionalFlow: {
+          pass: flowPass,
+          score: flowScore,
+          label: flowLabel,
+          value: `CMF: ${cmf20 > 0 ? '+' : ''}${cmf20}`
+        },
+        shortSqueezeFuel: {
+          pass: shortPass,
+          score: shortScore,
+          label: shortLabel,
+          value: shortPercent ? `${(shortPercent * 100).toFixed(1)}%` : 'غير متوفر'
+        },
+        supernovaFactor: {
+          pass: supernovaPass,
+          score: supernovaScore,
+          label: supernovaLabel,
+          value: floatTurnoverRatio ? `${floatTurnoverRatio}x الدوران` : (volumeVelocity ? `${volumeVelocity}x التسارع` : 'عادي')
+        }
+      },
+      setup: {
+        entryTrigger,
+        stopLoss,
+        target1,
+        target2,
+        riskRewardRatio,
+        riskPerShare,
+        dilutionRisk,
+        dilutionWarning
+      },
+      historicalCandles: calculatedHistory.slice(-40),
+      lastUpdated: new Date().toLocaleTimeString('ar-SA')
+    };
+  } catch (err) {
+    console.error(`Error scanning ${symbol}:`, err);
+    return null;
+  }
+}

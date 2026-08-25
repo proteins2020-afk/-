@@ -1,0 +1,451 @@
+import express from 'express';
+import path from 'path';
+import { createServer as createViteServer } from 'vite';
+import { fetchStockData, fetchDynamicScreenerTickers, PRESET_WATCHLISTS, MASTER_US_500_UNIVERSE } from './server/scanner';
+import { StockMetric } from './src/types';
+import { GoogleGenAI } from '@google/genai';
+
+const app = express();
+const PORT = 3000;
+
+app.use(express.json());
+
+// In-memory cache for scanned stocks (45-second TTL to avoid rate-limits while keeping freshness)
+interface CachedScan {
+  timestamp: number;
+  data: any;
+}
+const scanCache = new Map<string, CachedScan>();
+const CACHE_TTL_MS = 45 * 1000;
+
+// Helper: Concurrency pool runner to process multiple tickers safely without getting rate-limited
+async function runConcurrent<T, R>(items: T[], concurrency: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  let index = 0;
+
+  async function worker() {
+    while (index < items.length) {
+      const currentIndex = index++;
+      try {
+        const res = await fn(items[currentIndex]);
+        results[currentIndex] = res;
+      } catch (err) {
+        // continue
+      }
+    }
+  }
+
+  const workers = Array.from({ length: Math.min(concurrency, items.length) }, () => worker());
+  await Promise.all(workers);
+  return results;
+}
+
+// Initialize Gemini lazily for fundamental catalyst analysis if key exists
+let genAIClient: GoogleGenAI | null = null;
+function getGenAI() {
+  if (!genAIClient && process.env.GEMINI_API_KEY) {
+    genAIClient = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
+  }
+  return genAIClient;
+}
+
+// API: Multi-Stock Scanner with 500-Stock Universe & Dynamic Sorting
+app.get('/api/scan', async (req, res) => {
+  try {
+    const preset = (req.query.preset as string) || 'under_10_explosions';
+    const sortBy = (req.query.sortBy as string) || 'score'; // 'score' | 'volume' | 'rvol' | 'volatility' | 'change'
+    const limit = Math.min(parseInt(req.query.limit as string) || 100, 500);
+    const cacheKey = `${preset}_${req.query.symbols || ''}_${sortBy}_${limit}`;
+
+    // Check cache
+    const cached = scanCache.get(cacheKey);
+    if (cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+      return res.json(cached.data);
+    }
+
+    let tickers: string[] = [];
+
+    if (req.query.symbols) {
+      tickers = (req.query.symbols as string)
+        .split(',')
+        .map(s => s.trim().toUpperCase())
+        .filter(Boolean);
+    } else if (preset === 'market_gainers') {
+      // Dynamic live market screener for top gainers across entire US market
+      tickers = await fetchDynamicScreenerTickers('day_gainers', 75);
+      if (!tickers.length) tickers = PRESET_WATCHLISTS.under_10_explosions;
+    } else if (preset === 'most_active_runners') {
+      // Dynamic live market screener for most active volume stocks
+      tickers = await fetchDynamicScreenerTickers('most_actives', 75);
+      if (!tickers.length) tickers = PRESET_WATCHLISTS.low_float_runners;
+    } else if (preset === 'all_500_universe') {
+      tickers = MASTER_US_500_UNIVERSE;
+    } else if (PRESET_WATCHLISTS[preset]) {
+      tickers = PRESET_WATCHLISTS[preset];
+    } else {
+      tickers = PRESET_WATCHLISTS.under_10_explosions;
+    }
+
+    // Strictly ensure all input tickers are unique
+    const uniqueTickers = Array.from(new Set(tickers));
+
+    // Limit scanned universe to requested target (up to 500)
+    const targetTickers = uniqueTickers.slice(0, limit);
+
+    // Optimized concurrency pool (12 concurrent asynchronous workers for high performance)
+    const rawResults = await runConcurrent(targetTickers, 12, (ticker) => fetchStockData(ticker));
+    
+    // Deduplicate valid results by ticker
+    const seenTickers = new Set<string>();
+    let validResults: StockMetric[] = [];
+    for (const r of rawResults) {
+      if (r && !seenTickers.has(r.ticker)) {
+        seenTickers.add(r.ticker);
+        validResults.push(r);
+      }
+    }
+
+    // Apply strict price filter if preset is under_10_explosions or maxPrice is specified
+    if (preset === 'under_10_explosions' || req.query.maxPrice) {
+      const maxP = req.query.maxPrice ? parseFloat(req.query.maxPrice as string) : 10.0;
+      validResults = validResults.filter(s => s.price <= maxP);
+    }
+
+    // Dynamic Server-side Sorting based on requested metric
+    validResults.sort((a, b) => {
+      if (sortBy === 'volume') {
+        return b.volume - a.volume;
+      }
+      if (sortBy === 'rvol') {
+        return b.rvol - a.rvol;
+      }
+      if (sortBy === 'volatility') {
+        // Sort by absolute price swing % or squeeze length + contraction
+        const volA = Math.abs(a.changePercent) + (a.ttmSqueeze ? a.squeezeLength * 3 : 0);
+        const volB = Math.abs(b.changePercent) + (b.ttmSqueeze ? b.squeezeLength * 3 : 0);
+        return volB - volA;
+      }
+      if (sortBy === 'change') {
+        return b.changePercent - a.changePercent;
+      }
+      // Default: Explosion Score descending
+      return b.explosionScore - a.explosionScore;
+    });
+
+    const responsePayload = {
+      preset,
+      sortBy,
+      count: validResults.length,
+      totalScannedCandidates: targetTickers.length,
+      timestamp: new Date().toISOString(),
+      stocks: validResults
+    };
+
+    // Store in cache
+    scanCache.set(cacheKey, { timestamp: Date.now(), data: responsePayload });
+
+    res.json(responsePayload);
+  } catch (error) {
+    console.error('Scan API error:', error);
+    res.status(500).json({ error: 'حدث خطأ أثناء فحص السوق' });
+  }
+});
+
+// API: Single Ticker Deep Quantitative Analysis
+app.get('/api/analyze/:ticker', async (req, res) => {
+  try {
+    const ticker = req.params.ticker.toUpperCase().trim();
+    const data = await fetchStockData(ticker);
+    if (!data) {
+      return res.status(404).json({ error: `تعذر جلب بيانات السهم ${ticker}. تأكد من صحة الرمز.` });
+    }
+    res.json(data);
+  } catch (error) {
+    console.error('Analyze API error:', error);
+    res.status(500).json({ error: 'خطأ في تحليل السهم' });
+  }
+});
+
+// API: AI Catalyst & Fundamental Breakdown
+app.post('/api/ai-catalyst', async (req, res) => {
+  try {
+    const { ticker, price, changePercent, rvol, floatM, ttmSqueeze } = req.body;
+    if (!ticker) {
+      return res.status(400).json({ error: 'Ticker is required' });
+    }
+
+    const ai = getGenAI();
+    if (!ai) {
+      return res.json({
+        analysis: `تحليل السهم الكمي: ${ticker} يتم تداوله حالياً عند $${price} مع تغير ${changePercent}%. المعروض الحر وحجم التداول النسبي RVOL (${rvol}x) هما المحركان الأساسيان للزخم اللحظي.`,
+        catalystType: 'زخم فني كمي',
+        riskFactor: 'عالي - يتطلب وقف خسارة فوري',
+        recommendation: 'انتظار شمعة تأكيد الاختراق فوق المقاومة مع استمرار RVOL > 2x'
+      });
+    }
+
+    const prompt = `أنت خبير محترف ومجرد من الوهم في تداول الزخم والانفجارات السعرية في البورصة الأمريكية (Day Trading & Momentum).
+حلل السهم التالي باختصار وصراحة تامة دون وعود كاذبة:
+السهم: ${ticker}
+السعر: $${price} (${changePercent}%)
+RVOL (الحجم النسبي): ${rvol}x
+الأسهم الحرة (Float): ${floatM || 'غير محدد'}
+الانضغاط السعري (TTM Squeeze): ${ttmSqueeze ? 'مشتعل (منضغط)' : 'غير منضغط'}
+
+قدم تحليلاً في نقاط محددة:
+1. طبيعة حركة السهم ولماذا يتحرك (Catalyst Type)
+2. هل التجميع حقيقي أم مصيدة سيولة (Bull Trap / Pump)?
+3. خطر التخفيف المالي (Dilution Risk / Direct Offering)
+4. خطة التداول الصارمة (نقطة الدخول، وقف الخسارة، والهدف) باللغة العربية.`;
+
+    const response = await ai.models.generateContent({
+      model: 'gemini-2.5-flash',
+      contents: prompt,
+    });
+
+    res.json({
+      analysis: response.text || 'تم فحص السهم كمياً بنجاح.',
+      generatedAt: new Date().toISOString()
+    });
+  } catch (error) {
+    console.error('AI Catalyst error:', error);
+    res.json({
+      analysis: 'يتعذر جلب التحليل التوليدي حالياً. الاعتماد الكامل يكون على المعادلات الرياضية والكمية الموضحة.',
+    });
+  }
+});
+
+// API: Full Clean Standalone Python Code Generator
+app.get('/api/python-code', (req, res) => {
+  const pythonScript = `"""
+================================================================================
+  رادار الانفجار السعري الأمريكي (US Explosive Momentum & Squeeze Scanner)
+  مصدر البيانات: مجاني 100% عبر مكتبة yfinance وبدون أي تكاليف أو اشتراكات مدفوعة
+================================================================================
+المتطلبات:
+pip install yfinance pandas numpy
+"""
+
+import numpy as np
+import pandas as pd
+import yfinance as yf
+from datetime import datetime
+
+# ==========================================
+# 1. قائمة الأسهم الموسعة (>150 سهماً من أسهم الزخم الحقيقية)
+# ==========================================
+WATCHLIST = [
+    # أسهم تحت 10$ وشح المعروض والزخم الحاد
+    "SOUN", "BBAI", "IONQ", "HOLO", "LUNR", "RGTI", "POET", "QUBT", "AEHR", "RIOT",
+    "LCID", "RIVN", "SPCE", "WULF", "CLSK", "CAN", "BTBT", "HIVE", "CORZ", "MARA",
+    "OKLO", "SMR", "NNE", "BE", "CHPT", "EVGO", "BLNK", "CLOV", "OPEN", "TLRY",
+    "CGC", "SNDL", "ACHR", "JOBY", "BTAI", "ONDS", "UAVS", "PLUG", "FCEL", "STEM",
+    # أسهم شح المعروض الصاروخية (Micro & Small Cap Low Floats)
+    "VERO", "GDTC", "EFTR", "CXAI", "INVO", "VSEE", "KSCP", "CJET", "VLCN", "MVIS",
+    "LAZR", "AEVA", "OUST", "CIFR", "IREN", "HUT", "SOND", "TEM", "AIRS", "GFAI",
+    # أسهم انضغاط التذبذب والشورت سكويز القيادي
+    "SMCI", "PLTR", "NVDA", "RKLB", "ASTS", "ARM", "APP", "CRWD", "HOOD", "MSTR",
+    "CVNA", "UPST", "MARA", "GME", "AMC", "BYND", "FUBO", "LMND", "ROOT", "COIN"
+]
+
+def calculate_ttm_squeeze(df: pd.DataFrame, length=20, bb_mult=2.0, kc_mult=1.5):
+    """حساب انضغاط بولينجر داخل كيلتنر مع اتجاه الزخم"""
+    df['SMA20'] = df['Close'].rolling(window=length).mean()
+    df['STD20'] = df['Close'].rolling(window=length).std()
+    df['BB_Upper'] = df['SMA20'] + (bb_mult * df['STD20'])
+    df['BB_Lower'] = df['SMA20'] - (bb_mult * df['STD20'])
+
+    # True Range & Keltner Channel
+    df['TR'] = np.maximum(
+        df['High'] - df['Low'],
+        np.maximum(abs(df['High'] - df['Close'].shift(1)), abs(df['Low'] - df['Close'].shift(1)))
+    )
+    df['ATR20'] = df['TR'].rolling(window=length).mean()
+    df['KC_Upper'] = df['SMA20'] + (kc_mult * df['ATR20'])
+    df['KC_Lower'] = df['SMA20'] - (kc_mult * df['ATR20'])
+
+    # شرط الانضغاط السعري الحقيقي
+    df['Squeeze_On'] = (df['BB_Lower'] > df['KC_Lower']) & (df['BB_Upper'] < df['KC_Upper'])
+    
+    # الزخم الخطي الموجه
+    mid = ((df['High'].rolling(length).max() + df['Low'].rolling(length).min()) / 2 + df['SMA20']) / 2
+    df['Momentum'] = df['Close'] - mid
+    return df
+
+def calculate_money_flow_and_volume(df: pd.DataFrame):
+    """حساب تدفق السيولة المؤسسية CMF والحجم النسبي RVOL"""
+    # 1. Chaikin Money Flow (CMF)
+    mf_mult = ((df['Close'] - df['Low']) - (df['High'] - df['Close'])) / (df['High'] - df['Low'] + 1e-9)
+    mf_vol = mf_mult * df['Volume']
+    df['CMF20'] = mf_vol.rolling(window=20).sum() / (df['Volume'].rolling(window=20).sum() + 1e-9)
+
+    # 2. RVOL (الحجم النسبي مقارنة بمتوسط 20 يوم)
+    df['Vol_SMA20'] = df['Volume'].rolling(window=20).mean()
+    df['RVOL'] = df['Volume'] / (df['Vol_SMA20'] + 1e-9)
+
+    # 3. OBV
+    df['OBV'] = (np.sign(df['Close'].diff()) * df['Volume']).fillna(0).cumsum()
+    df['OBV_SMA20'] = df['OBV'].rolling(window=20).mean()
+    df['OBV_Bullish'] = df['OBV'] > df['OBV_SMA20']
+    return df
+
+def scan_single_stock(ticker: str):
+    try:
+        stock = yf.Ticker(ticker)
+        df = stock.history(period="6mo", interval="1d")
+        if len(df) < 30:
+            return None
+
+        # جلب معلومات الأسهم الحرة والشورت
+        info = stock.info or {}
+        float_shares = info.get('floatShares')
+        short_percent = (info.get('shortPercentOfFloat') or 0) * 100
+        market_cap = info.get('marketCap')
+
+        df = calculate_ttm_squeeze(df)
+        df = calculate_money_flow_and_volume(df)
+
+        last = df.iloc[-1]
+        prev = df.iloc[-2]
+
+        price = round(last['Close'], 2)
+        change_pct = round(((price - prev['Close']) / prev['Close']) * 100, 2)
+        rvol = round(last['RVOL'], 2)
+        squeeze_active = bool(last['Squeeze_On'])
+        cmf = round(last['CMF20'], 3)
+        momentum = round(last['Momentum'], 2)
+        obv_bullish = bool(last['OBV_Bullish'])
+        
+        float_m = round(float_shares / 1e6, 2) if float_shares else None
+
+        # ==========================================
+        # محرك النقاط الصارم (Scoring Model 0-100)
+        # ==========================================
+        score = 0
+        signals = []
+
+        # 1. شح الأسهم الحرة (Low Float)
+        if float_m is not None:
+            if float_m < 10:
+                score += 25
+                signals.append(f"Ultra-Low Float: {float_m}M سهم (انفجار سريع جداً)")
+            elif float_m < 25:
+                score += 18
+                signals.append(f"Low Float: {float_m}M سهم")
+            elif float_m < 50:
+                score += 10
+
+        # 2. الحجم النسبي (RVOL)
+        if rvol >= 3.0:
+            score += 25
+            signals.append(f"سيولة خارقة للعادة RVOL: {rvol}x")
+        elif rvol >= 1.8:
+            score += 18
+            signals.append(f"نشاط حجم ملحوظ RVOL: {rvol}x")
+        elif rvol >= 1.1:
+            score += 10
+
+        # 3. انضغاط التذبذب (TTM Squeeze)
+        if squeeze_active:
+            score += 25
+            signals.append("انضغاط سعري نشط (TTM Squeeze Active)")
+        elif df.iloc[-5:]['Squeeze_On'].any():
+            score += 15
+            signals.append("خروج حديث من انضغاط (Fire Out)")
+
+        # 4. تدفق السيولة التجميعية (CMF / OBV)
+        if cmf > 0.08 and obv_bullish:
+            score += 15
+            signals.append(f"تجميع مؤسسي قوي (CMF: +{cmf})")
+        elif cmf > 0.02 or obv_bullish:
+            score += 10
+            signals.append(f"تدفق سيولة إيجابي (CMF: {cmf})")
+
+        # 5. وقود الشورت سكويز
+        if short_percent >= 20:
+            score += 10
+            signals.append(f"نسبة شورت مرتفعة ({short_percent:.1f}%)")
+
+        # حساب مستويات الصفقة المقترحة
+        recent_10d_high = df['High'].iloc[-10:].max()
+        recent_10d_low = df['Low'].iloc[-10:].min()
+        entry_trigger = round(max(price, recent_10d_high * 1.005), 2)
+        stop_loss = round(max(recent_10d_low * 0.985, price * 0.95), 2)
+        risk = round(entry_trigger - stop_loss, 2)
+        target1 = round(entry_trigger + (risk * 2.5), 2)
+        target2 = round(entry_trigger + (risk * 5.0), 2)
+
+        return {
+            "Ticker": ticker,
+            "Price": price,
+            "Change%": change_pct,
+            "Explosion_Score": score,
+            "RVOL": rvol,
+            "Float_M": float_m if float_m else "N/A",
+            "Squeeze": "نعم (مشتعل)" if squeeze_active else "لا",
+            "CMF": cmf,
+            "Entry_Trigger": entry_trigger,
+            "Stop_Loss": stop_loss,
+            "Target_1": target1,
+            "Target_2": target2,
+            "Signals": signals
+        }
+    except Exception as e:
+        return None
+
+def run_screener():
+    print(f"=== بدء فحص الأسهم الانفجارية [{datetime.now().strftime('%Y-%m-%d %H:%M')}] ===")
+    results = []
+    for ticker in WATCHLIST:
+        print(f"فحص وتحليل: {ticker}...")
+        res = scan_single_stock(ticker)
+        if res:
+            results.append(res)
+
+    if not results:
+        print("لم يتم العثور على بيانات صالحة.")
+        return
+
+    results_df = pd.DataFrame(results).sort_values(by="Explosion_Score", ascending=False)
+    
+    print("\n" + "="*80)
+    print("نتائج ترتيب الأسهم حسب درجة الجاهزية للانفجار (Explosion Score)")
+    print("="*80)
+    for _, row in results_df.iterrows():
+        print(f"\\n🚀 السهم: {row['Ticker']} | السعر: \${row['Price']} ({row['Change%']}%) | درجة الجاهزية: {row['Explosion_Score']}/100")
+        print(f"   الأسهم الحرة: {row['Float_M']}M | الحجم النسبي: {row['RVOL']}x | الانضغاط: {row['Squeeze']} | تدفق السيولة: {row['CMF']}")
+        print(f"   🎯 خطة الصفقة -> الدخول: \${row['Entry_Trigger']} | الوقف: \${row['Stop_Loss']} | الهدف الأول: \${row['Target_1']} | الهدف الثاني: \${row['Target_2']}")
+        print("   المؤشرات المرصودة:")
+        for s in row['Signals']:
+            print(f"     * {s}")
+
+if __name__ == "__main__":
+    run_screener()
+`;
+  res.setHeader('Content-Disposition', 'attachment; filename="momentum_explosion_scanner.py"');
+  res.setHeader('Content-Type', 'text/x-python');
+  res.send(pythonScript);
+});
+
+// Vite Middleware for SPA Frontend
+async function startServer() {
+  if (process.env.NODE_ENV !== 'production') {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distPath = path.join(process.cwd(), 'dist');
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  }
+
+  app.listen(PORT, '0.0.0.0', () => {
+    console.log(`ExplosionRadar Server running on http://0.0.0.0:${PORT}`);
+  });
+}
+
+startServer();
