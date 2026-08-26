@@ -385,7 +385,7 @@ export function App() {
     fetchLiveScan(category);
   };
 
-  // Dynamic Raw Data Filtering & Outlier Protection Logic
+  // Dynamic Raw Data Filtering & Outlier Protection Logic (Strict Momentum Enforced)
   const filteredStocks = useMemo(() => {
     if (!Array.isArray(stocks)) return [];
 
@@ -399,14 +399,20 @@ export function App() {
         if (!matchesQuery) return false;
       }
 
-      // 2. Dynamic Outlier Protection: High-performing stocks (Explosion Score >= 75, Change >= 10%, or RVOL >= 2.0)
-      // are always retained regardless of secondary constraints.
-      const isHighPerformer = stock.explosionScore >= 75 || stock.changePercent >= 10.0 || (stock.rvol && stock.rvol >= 2.0);
-      if (isHighPerformer) {
-        return true;
+      // 2. Strict Momentum & Volume Safeguard (Adaptive for Pre-Market / Explosive Early Runners)
+      const isSupernova = (stock.explosionScore || 0) >= 75 || (stock.rvol || 0) >= 1.8 || (stock.changePercent || 0) >= 8.0;
+      
+      // Early morning / Pre-market dynamic threshold: 5,000 for explosive runners, 20,000 for standard momentum
+      const requiredMinVolume = isSupernova ? 5000 : 20000;
+      const hasValidVolume = (stock.volume || 0) >= requiredMinVolume;
+      const hasMomentumScore = (stock.explosionScore || 0) >= 55;
+      const hasRelativeVolume = (stock.rvol || 0) >= 0.9;
+
+      if (isSupernova) {
+        return hasValidVolume;
       }
 
-      return true;
+      return hasValidVolume && hasMomentumScore && hasRelativeVolume;
     });
 
     // Sort Raw Data

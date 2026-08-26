@@ -1,11 +1,42 @@
 import express from 'express';
 import path from 'path';
+import { spawn } from 'child_process';
 import { createServer as createViteServer } from 'vite';
 import { scanUniverse, analyzeLiveStockReal, fetchLiveScreenerQuotes, getSignalAuditLog } from './server/scanner';
 import { telegramService } from './server/telegram';
 import { checkSecDilutionRisk } from './server/sec_edgar';
 
+// Launch FastAPI Python Quantitative Engine Daemon
+function startFastApiEngine() {
+  try {
+    const pyProcess = spawn('python3', ['server/python_engine.py', '--server'], {
+      stdio: ['ignore', 'pipe', 'pipe'],
+      detached: false,
+    });
+
+    pyProcess.stdout?.on('data', (data) => {
+      console.log(`[FastAPI Python Engine]: ${data.toString().trim()}`);
+    });
+
+    pyProcess.stderr?.on('data', (data) => {
+      console.error(`[FastAPI Python Engine Log]: ${data.toString().trim()}`);
+    });
+
+    pyProcess.on('error', (err) => {
+      console.error('[FastAPI Process Spawn Error]:', err.message);
+    });
+
+    pyProcess.on('exit', (code) => {
+      console.log(`[FastAPI Python Engine Exit]: Exited with code ${code}`);
+    });
+  } catch (err: any) {
+    console.error('[FastAPI Startup Exception]:', err?.message);
+  }
+}
+
 async function startServer() {
+  startFastApiEngine();
+
   const app = express();
   const PORT = Number(process.env.PORT || 3000);
 
@@ -16,10 +47,25 @@ async function startServer() {
     res.json({
       status: 'ok',
       engine: 'Quantum Multi-Agent Live Screener 2026',
-      library: 'technicalindicators (John Carter TTM / Wilder RSI / Chaikin CMF / Minervini Stage 2)',
+      fastapi_port: 8000,
+      library: 'FastAPI + Pandas + TA + TechnicalIndicators (John Carter TTM / Wilder RSI / Chaikin CMF / Minervini Stage 2)',
       uptime: process.uptime(),
       timestamp: new Date().toISOString(),
     });
+  });
+
+  // Python Engine Health Check Endpoint
+  app.get('/api/python/health', async (req, res) => {
+    try {
+      const resp = await fetch('http://127.0.0.1:8000/health', { signal: AbortSignal.timeout(1500) });
+      if (resp.ok) {
+        const data = await resp.json();
+        return res.json({ success: true, ...data });
+      }
+      return res.status(503).json({ success: false, message: 'FastAPI returned non-200' });
+    } catch (err: any) {
+      return res.status(503).json({ success: false, error: err.message, status: 'FastAPI starting or offline' });
+    }
   });
 
   // 100% Real Live Scan Endpoint (No Hardcoded Lists)

@@ -594,6 +594,58 @@ export function computeOfficialCMF20(
 }
 
 /**
+ * Execute FastAPI Python Quantitative Engine for ultra-fast in-memory mathematical calculations
+ */
+export async function executeFastApiQuantMetrics(
+  ticker: string,
+  candles: HistoricalCandles
+): Promise<{
+  is_squeeze: boolean;
+  squeeze_direction: 'BULLISH' | 'BEARISH';
+  squeeze_momentum: number;
+  cmf_20: number;
+  rvol: number;
+  vdu: boolean;
+  pocket_pivot: boolean;
+  bb_upper: number;
+  bb_lower: number;
+  kc_upper: number;
+  kc_lower: number;
+  bars_used: number;
+} | null> {
+  try {
+    const formattedCandles = candles.closes.map((c, i) => ({
+      open: candles.opens[i],
+      high: candles.highs[i],
+      low: candles.lows[i],
+      close: c,
+      volume: candles.volumes[i],
+    }));
+
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 800);
+
+    const res = await fetch('http://127.0.0.1:8000/calculate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ticker, candles: formattedCandles }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (res.ok) {
+      const data = (await res.json()) as any;
+      if (data && data.metrics) {
+        return data.metrics;
+      }
+    }
+  } catch {
+    // FastAPI server fallback
+  }
+  return null;
+}
+
+/**
  * 3. Full Real-Time Quantitative Evaluation Engine
  * Strictly returns UNKNOWN / undefined when Float, SMA, or Short Interest are missing.
  */
@@ -628,11 +680,24 @@ export async function analyzeLiveStockReal(ticker: string, screenerQuote?: LiveS
   else if (liveADX >= 25 && plusDI14 > minusDI14) adxTrendStrength = 'STRONG';
   else if (liveADX >= 20) adxTrendStrength = 'MODERATE';
 
-  // 2. TTM Squeeze Calculation
-  const squeeze = computeOfficialTTMSqueeze(highs, lows, closes);
+  // 2. FastAPI Python Quantitative Engine Integration (with JS Engine Fallback)
+  const pyMetrics = await executeFastApiQuantMetrics(cleanTicker, candles);
+
+  const squeeze = pyMetrics
+    ? {
+        isSqueeze: pyMetrics.is_squeeze,
+        momentum: pyMetrics.squeeze_momentum,
+        direction: pyMetrics.squeeze_direction as 'BULLISH' | 'BEARISH' | 'NEUTRAL',
+        length: pyMetrics.is_squeeze ? 1 : 0,
+        bbUpper: pyMetrics.bb_upper,
+        bbLower: pyMetrics.bb_lower,
+        kcUpper: pyMetrics.kc_upper,
+        kcLower: pyMetrics.kc_lower,
+      }
+    : computeOfficialTTMSqueeze(highs, lows, closes);
 
   // 3. Chaikin Money Flow 20
-  const cmf20 = computeOfficialCMF20(highs, lows, closes, volumes, 20);
+  const cmf20 = pyMetrics?.cmf_20 != null ? pyMetrics.cmf_20 : computeOfficialCMF20(highs, lows, closes, volumes, 20);
 
   // 4. On-Balance Volume (OBV)
   let obv = 0;
@@ -657,7 +722,7 @@ export async function analyzeLiveStockReal(ticker: string, screenerQuote?: LiveS
   const volSlice20 = volumes.slice(-20);
   const avgVol20 = volSlice20.length > 0 ? Math.round(volSlice20.reduce((a, b) => a + b, 0) / volSlice20.length) : 0;
   const currentVolume = screenerQuote?.regularMarketVolume || volumes[n - 1] || 0;
-  const rvol = avgVol20 > 0 ? parseFloat((currentVolume / avgVol20).toFixed(2)) : 1.0;
+  const rvol = pyMetrics?.rvol != null ? pyMetrics.rvol : avgVol20 > 0 ? parseFloat((currentVolume / avgVol20).toFixed(2)) : 1.0;
 
   // 7. Float & Short Interest (Undefined / UNKNOWN when missing from verified live feeds)
   const floatShares = screenerQuote?.floatShares || undefined;
@@ -676,7 +741,7 @@ export async function analyzeLiveStockReal(ticker: string, screenerQuote?: LiveS
       }
     }
   }
-  const pocketPivotDetected = downDaysFound > 0 && maxDownVol10d > 0 && currentVolume > maxDownVol10d && currentPrice > opens[n - 1];
+  const pocketPivotDetected = pyMetrics?.pocket_pivot != null ? pyMetrics.pocket_pivot : downDaysFound > 0 && maxDownVol10d > 0 && currentVolume > maxDownVol10d && currentPrice > opens[n - 1];
   const pocketPivotVolumeRatio = maxDownVol10d > 0 ? parseFloat((currentVolume / maxDownVol10d).toFixed(2)) : undefined;
 
   // 9. Mark Minervini Trend Template (Only calculate when real candle history exists, undefined otherwise)
@@ -1020,23 +1085,37 @@ export async function scanUniverse(category: PresetCategory | string = 'under_10
   // 4. Exclude dead stocks (stocks that didn't trade or have negative movement in explosive setups)
   validStocks = validStocks.filter((s) => s.volume > 20000);
 
-  // 5. Category-Specific Filtering
-  if (cleanCategory === 'under_10_explosions') {
-    validStocks = validStocks.filter((s) => s.price <= 10.0 && s.changePercent > 0);
-  } else if (cleanCategory === 'pre_supernova_vdr') {
-    validStocks = validStocks.filter((s) => s.rvol >= 1.5 || s.cmf20 > 0);
-  } else if (cleanCategory === 'ttm_squeeze_explosions') {
-    validStocks = validStocks.filter((s) => s.ttmSqueeze || s.vcpDetected);
+  // 5. Strict Category-Specific Quantitative Filtering (Zero Overlap)
+  if (cleanCategory === 'ttm_squeeze_explosions') {
+    // حصرياً: انضغاط التذبذب الحقيقي (أشرطة بولنجر محبوسة داخل قنوات كيلتنر) مع حركة سعرية هادئة تحت 15%
+    validStocks = validStocks.filter((s) => s.ttmSqueeze === true && s.changePercent <= 15.0);
   } else if (cleanCategory === 'pocket_pivot_whales') {
-    validStocks = validStocks.filter((s) => s.pocketPivotDetected || s.cmf20 >= 0.10);
+    // حصرياً: تجميع الحيتان المؤسسي (Pocket Pivot مؤكد أو CMF >= +0.15 وتداول فوق VWAP)
+    validStocks = validStocks.filter((s) => (s.pocketPivotDetected === true || (s.cmf20 != null && s.cmf20 >= 0.15)) && s.isAboveVWAP);
+  } else if (cleanCategory === 'under_10_explosions') {
+    // حصرياً: أسهم الزخم تحت 10$ في نطاق الانطلاق الإيجابي (بين $0.30 و $10.00)
+    validStocks = validStocks.filter((s) => s.price <= 10.0 && s.price >= 0.30 && s.changePercent > 0);
   } else if (cleanCategory === 'low_float_runners') {
-    validStocks = validStocks.filter((s) => (s.floatShares ? s.floatShares <= 15000000 : s.price <= 8.0));
-  } else if (cleanCategory === 'minervini_stage2') {
-    validStocks = validStocks.filter((s) => s.minerviniStage2Pass || s.price > (s.sma50 || 0));
+    // حصرياً: شح المعروض والأسهم الحرة (Float <= 10M أو سعر منخفض تحت $5 مع رواج دوراني)
+    validStocks = validStocks.filter((s) => (s.floatShares ? s.floatShares <= 10_000_000 : s.price <= 5.0 && s.rvol >= 1.2));
+  } else if (cleanCategory === 'pre_supernova_vdr') {
+    // حصرياً: التجميع المسبق (RVOL عالي >= 1.5x مع مرحلة انطلاق مبكرة بين 0% و 12%)
+    validStocks = validStocks.filter((s) => s.rvol >= 1.5 && s.changePercent >= 0 && s.changePercent <= 12.0);
   } else if (cleanCategory === 'triple_alignment_supernovas') {
-    validStocks = validStocks.filter((s) => s.tripleAlignment || s.tripleAlignmentScore >= 2);
+    // حصرياً: التطابق الثلاثي المؤسسي (2 من 3 أو 3 من 3 معايير متطابقة)
+    validStocks = validStocks.filter((s) => s.tripleAlignment === true || s.tripleAlignmentScore >= 2);
+  } else if (cleanCategory === 'minervini_stage2') {
+    // حصرياً: أسهم المسار الصاعد Stage 2 لمارك مينيرفيني
+    validStocks = validStocks.filter((s) => s.minerviniStage2Pass === true || (s.sma50 != null && s.price > s.sma50 && s.changePercent > 0));
   } else if (cleanCategory === 'vwap_adx_breakout') {
-    validStocks = validStocks.filter((s) => s.isAboveVWAP || s.vwapBreakoutDetected);
+    // حصرياً: اختراقات VWAP اللحظية مع اتجاه قوي (ADX >= 22)
+    validStocks = validStocks.filter((s) => s.isAboveVWAP && (s.vwapBreakoutDetected || s.adx14 >= 22));
+  } else if (cleanCategory === 'short_squeeze_candidates') {
+    // حصرياً: مرشحو الشورت سكويز (حجم نسبي مرتفع أو نسبة شورت عالية)
+    validStocks = validStocks.filter((s) => (s.shortPercent != null && s.shortPercent >= 10.0) || (s.rvol >= 2.0 && s.changePercent > 3.0));
+  } else if (cleanCategory === 'premarket_supernovas') {
+    // حصرياً: سيولة الصباح وما قبل الافتتاح
+    validStocks = validStocks.filter((s) => s.rvol >= 1.3 && s.changePercent > 1.0);
   }
 
   // 6. Sort strictly by Explosion / Launchpad Score (Early Setups rank 85-98/100, Exhausted Tops rank 30-50/100)
