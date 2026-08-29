@@ -52,14 +52,42 @@ export const InteractiveChart: React.FC<InteractiveChartProps> = ({
     );
   }
 
-  // Format chart data
-  const chartData = data.map((d, index) => ({
-    ...d,
-    formattedDate: d.date.slice(5), // MM-DD
-    squeezeIndicator: d.squeezeOn ? 1 : 0,
-    momentumPositive: d.momentum >= 0 ? d.momentum : 0,
-    momentumNegative: d.momentum < 0 ? d.momentum : 0,
-  }));
+  // Format chart data with Carter 4-Color Momentum and Midline Squeeze Dots
+  const chartData = data.map((d, index) => {
+    const prevMomentum = index > 0 ? (data[index - 1].momentum || 0) : d.momentum;
+    const mom = d.momentum || 0;
+    
+    // Carter 4-Color Momentum logic
+    let momCyan = 0;   // Bullish Accelerating
+    let momBlue = 0;   // Bullish Decelerating
+    let momRed = 0;    // Bearish Accelerating
+    let momYellow = 0; // Bearish Decelerating
+
+    if (mom >= 0) {
+      if (mom > prevMomentum) {
+        momCyan = mom;
+      } else {
+        momBlue = mom;
+      }
+    } else {
+      if (mom < prevMomentum) {
+        momRed = mom;
+      } else {
+        momYellow = mom;
+      }
+    }
+
+    return {
+      ...d,
+      formattedDate: d.date.slice(5), // MM-DD
+      squeezeDot: 0, // Baseline for dot display
+      squeezeColor: d.squeezeOn ? '#f97316' : '#10b981', // Orange/Red for Squeeze ON, Green for Squeeze OFF
+      momCyan,
+      momBlue,
+      momRed,
+      momYellow,
+    };
+  });
 
   // Min and Max for price axis
   const validLows = data.map(d => Number(d.low)).filter(n => !isNaN(n) && n > 0);
@@ -153,19 +181,32 @@ export const InteractiveChart: React.FC<InteractiveChartProps> = ({
       {/* Squeeze & Momentum Histogram */}
       <div className="bg-slate-950/80 p-3 rounded-xl border border-slate-800 shadow-inner">
         <div className="flex items-center justify-between text-xs text-slate-400 mb-1 px-2" dir="rtl">
-          <span className="font-bold text-white text-xs">مدرج الزخم الخطي (Momentum) وحالة الانضغاط السعري</span>
-          <div className="flex items-center gap-2 text-[10px]">
-            <span className="flex items-center gap-1 text-orange-400">
-              <span className="w-2 h-2 rounded-full bg-orange-500" />
-              انضغاط نشط (Squeeze ON)
+          <span className="font-bold text-white text-xs">مدرج جون كارتر للزخم الخطي (TTM Squeeze 4-Color Momentum)</span>
+          <div className="flex items-center gap-3 text-[10px]">
+            <span className="flex items-center gap-1 text-cyan-400">
+              <span className="w-2 h-2 rounded-sm bg-cyan-400 inline-block" />
+              صعود متسارع
             </span>
-            <span className="flex items-center gap-1 text-emerald-400">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-              زخم صاعد
+            <span className="flex items-center gap-1 text-blue-400">
+              <span className="w-2 h-2 rounded-sm bg-blue-600 inline-block" />
+              صعود متباطئ
             </span>
             <span className="flex items-center gap-1 text-rose-400">
-              <span className="w-2 h-2 rounded-full bg-rose-500" />
-              زخم هابط
+              <span className="w-2 h-2 rounded-sm bg-rose-500 inline-block" />
+              هبوط متسارع
+            </span>
+            <span className="flex items-center gap-1 text-amber-400">
+              <span className="w-2 h-2 rounded-sm bg-amber-400 inline-block" />
+              هبوط متباطئ (تجميع)
+            </span>
+            <span className="text-slate-600">|</span>
+            <span className="flex items-center gap-1 text-orange-400 font-bold">
+              <span className="w-2 h-2 rounded-full bg-orange-500 inline-block" />
+              انضغاط (ON)
+            </span>
+            <span className="flex items-center gap-1 text-emerald-400 font-bold">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 inline-block" />
+              انفراج (OFF)
             </span>
           </div>
         </div>
@@ -176,16 +217,48 @@ export const InteractiveChart: React.FC<InteractiveChartProps> = ({
               <CartesianGrid strokeDasharray="2 2" stroke="#1e293b" vertical={false} />
               <XAxis dataKey="formattedDate" stroke="#64748b" tick={{ fontSize: 9 }} />
               <YAxis stroke="#64748b" tick={{ fontSize: 9 }} orientation="right" />
-              <ReferenceLine y={0} stroke="#475569" />
+              <ReferenceLine y={0} stroke="#475569" strokeWidth={1.5} />
               <Tooltip
                 contentStyle={{ backgroundColor: '#0f172a', borderColor: '#334155', borderRadius: '0.5rem', fontSize: '11px' }}
-                formatter={(val: any, name: string) => [
-                  val != null && !isNaN(Number(val)) ? Number(val).toFixed(3) : '0.000',
-                  'مؤشر الزخم'
-                ]}
+                formatter={(val: any, name: string) => {
+                  const num = val != null && !isNaN(Number(val)) ? Number(val).toFixed(3) : '0.000';
+                  const labelMap: Record<string, string> = {
+                    momCyan: 'زخم صاعد متسارع',
+                    momBlue: 'زخم صاعد متباطئ',
+                    momRed: 'زخم هابط متسارع',
+                    momYellow: 'زخم هابط متباطئ (تجميع)',
+                  };
+                  return [num, labelMap[name] || 'الزخم'];
+                }}
               />
-              <Bar dataKey="momentumPositive" fill="#10b981" barSize={8} radius={[2, 2, 0, 0]} />
-              <Bar dataKey="momentumNegative" fill="#f43f5e" barSize={8} radius={[0, 0, 2, 2]} />
+              {/* Carter 4-Color Bars */}
+              <Bar dataKey="momCyan" fill="#38bdf8" barSize={8} radius={[2, 2, 0, 0]} />
+              <Bar dataKey="momBlue" fill="#2563eb" barSize={8} radius={[2, 2, 0, 0]} />
+              <Bar dataKey="momRed" fill="#f43f5e" barSize={8} radius={[0, 0, 2, 2]} />
+              <Bar dataKey="momYellow" fill="#fbbf24" barSize={8} radius={[0, 0, 2, 2]} />
+              
+              {/* Midline Carter Squeeze Dots */}
+              <Line
+                type="monotone"
+                dataKey="squeezeDot"
+                stroke="transparent"
+                dot={(props: any) => {
+                  const { cx, cy, payload } = props;
+                  if (cx == null || cy == null) return null;
+                  const isSqueeze = payload?.squeezeOn;
+                  return (
+                    <circle
+                      key={`sq-dot-${payload.date}`}
+                      cx={cx}
+                      cy={cy}
+                      r={3}
+                      fill={isSqueeze ? '#f97316' : '#10b981'}
+                      stroke="#0f172a"
+                      strokeWidth={1}
+                    />
+                  );
+                }}
+              />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

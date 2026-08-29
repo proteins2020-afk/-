@@ -1,101 +1,74 @@
-# 📐 TECHNICAL_ALGORITHMS.md
-## الدليل التقني المعتمد للخوارزميات الكمية (TTM Squeeze & RVOL) والتحليل المقارن للفجوات
+# المعايير الخوارزمية الكمية المعتمدة عالمياً والفروقات التقنية
+**وثيقة التدقيق الرياضي والتحليل الخوارزمي الصارم (Institutional Mathematical Audit)**  
+**تاريخ التوثيق:** 26 أغسطس 2026
 
 ---
 
-## 1. الخوارزمية الرياضية المعيارية لمؤشر TTM Squeeze (John Carter Standard)
+## 1. مؤشر انضغاط الزخم (John Carter's TTM Squeeze)
 
-مؤشر **TTM Squeeze** يقيس الدورة الديناميكية لتحول حركة الأسهم بين:
-1. **مرحلة انضغاط التذبذب (Volatility Contraction Phase):** عندما ينكمش النطاق السعري وتجف السيولة داخل نطاق ضيق تمهيداً للانفجار.
-2. **مرحلة توسع التذبذب (Volatility Expansion Phase):** لحظة كسر النطاق وانطلاق حركة اتجاهية سريعة.
+### 1.1 التعريف والمعادلة الرياضية الدقيقة عالمياً
+مؤشر **TTM Squeeze** (الذي ابتكره John F. Carter في كتابه *Mastering the Trade*) يقيس فترات انخفاض التذبذب الشديد (انضغاط الطاقة السعرية) التي تسبق الانفجارات السعرية العنيفة.
 
----
+يتكون المؤشر من مقارنة هندسية بين حزمتين (Bands):
+1. **بولينجر باندز (Bollinger Bands - BB):**
+   $$\text{SMA}_{20} = \frac{1}{20} \sum_{i=1}^{20} C_i$$
+   $$\sigma_{20} = \sqrt{\frac{1}{20} \sum_{i=1}^{20} (C_i - \text{SMA}_{20})^2}$$
+   $$\text{BB}_{\text{Upper}} = \text{SMA}_{20} + 2.0 \cdot \sigma_{20}$$
+   $$\text{BB}_{\text{Lower}} = \text{SMA}_{20} - 2.0 \cdot \sigma_{20}$$
 
-### أ. المعادلات الرياضية الدقيقة لعناصر المؤشر:
+2. **قنوات كيلتنر (Keltner Channels - KC) باستخدام Wilder's ATR:**
+   $$\text{EMA}_{20} = \text{EMA}(C, 20)$$
+   $$\text{TR}_t = \max(H_t - L_t, |H_t - C_{t-1}|, |L_t - C_{t-1}|)$$
+   $$\text{ATR}_{14} = \text{WilderEMA}(\text{TR}, 14) = \frac{\text{ATR}_{t-1} \cdot 13 + \text{TR}_t}{14}$$
+   $$\text{KC}_{\text{Upper}} = \text{EMA}_{20} + 1.5 \cdot \text{ATR}_{14}$$
+   $$\text{KC}_{\text{Lower}} = \text{EMA}_{20} - 1.5 \cdot \text{ATR}_{14}$$
 
-#### 1. نطاقات بولنجر (Bollinger Bands - BB):
-* **المتوسط المتحرك البسيط (SMA) لأسعار الإغلاق لفترة $N=20$:**
-  $$\text{SMA}_{20}(P) = \frac{1}{20} \sum_{i=0}^{19} P_{t-i}$$
+3. **شرط حدوث الانضغاط (The Squeeze Condition):**
+   $$\text{Is\_Squeeze} = (\text{BB}_{\text{Upper}} < \text{KC}_{\text{Upper}}) \land (\text{BB}_{\text{Lower}} > \text{KC}_{\text{Lower}})$$
+   *المعنى:* عندما تدخل حدود بولينجر بالكامل داخل حدود كيلتنر، يكون السوق في حالة انضغاط تذبذب غير مسبوق (Squeeze ON = نقطة برتقالية/سوداء). وعندما تخرج حدود بولينجر خارج كيلتنر، ينفجر السعر (Squeeze Fired = نقطة خضراء).
 
-* **الانحراف المعياري لأسعار الإغلاق ($\sigma_{20}$):**
-  $$\sigma_{20} = \sqrt{\frac{1}{20} \sum_{i=0}^{19} (P_{t-i} - \text{SMA}_{20})^2}$$
-
-* **النطاق العلوي والسفلي (معامل الانحراف $K=2.0$):**
-  $$\text{Upper}_{\text{BB}} = \text{SMA}_{20} + (2.0 \times \sigma_{20})$$
-  $$\text{Lower}_{\text{BB}} = \text{SMA}_{20} - (2.0 \times \sigma_{20})$$
-
----
-
-#### 2. قنوات كيلتنر (Keltner Channels - KC):
-* **المتوسط المتحرك الأسي (EMA) لأسعار الإغلاق لفترة $N=20$:**
-  $$\text{EMA}_{20}(P_t) = \alpha \cdot P_t + (1 - \alpha) \cdot \text{EMA}_{20}(P_{t-1}) \quad \text{حيث} \quad \alpha = \frac{2}{20 + 1} = \frac{2}{21}$$
-
-* **المدى الحقيقي (True Range - TR):**
-  $$\text{TR}_t = \max \Big( H_t - L_t, \; |H_t - C_{t-1}|, \; |L_t - C_{t-1}| \Big)$$
-
-* **متوسط المدى الحقيقي بأسلوب وايلدر التنعيمي (Wilder's ATR 14):**
-  $$\text{ATR}_{14, t} = \frac{1}{14} \text{TR}_t + \frac{13}{14} \text{ATR}_{14, t-1}$$
-
-* **النطاق العلوي والسفلي لقناة كيلتنر (معامل القناة $M=1.5$):**
-  $$\text{Upper}_{\text{KC}} = \text{EMA}_{20} + (1.5 \times \text{ATR}_{14})$$
-  $$\text{Lower}_{\text{KC}} = \text{EMA}_{20} - (1.5 \times \text{ATR}_{14})$$
+4. **مدرج الزخم الخطي (Linear Regression Momentum Oscillator):**
+   $$\Delta_t = C_t - \left( \frac{\text{KC}_{\text{Upper}} + \text{KC}_{\text{Lower}}}{2} \right) = C_t - \text{EMA}_{20}$$
+   $$\text{Squeeze\_Momentum} = \text{LinearRegressionSlope}(\Delta, 20) \cdot 19 + \text{Intercept}$$
+   - إذا كان الزخم $> 0$ ويتزايد $\rightarrow$ زخم صاعد قوي (Bright Cyan).
+   - إذا كان الزخم $> 0$ ويتناقص $\rightarrow$ زخم صاعد يضعف (Dark Blue).
+   - إذا كان الزخم $< 0$ ويتناقص $\rightarrow$ زخم هابط قوي (Bright Red).
+   - إذا كان الزخم $< 0$ ويتزايد $\rightarrow$ زخم هابط يخف (Yellow).
 
 ---
 
-### ب. شرط الانضغاط الصارم (The Deterministic Squeeze Condition):
-$$\text{Squeeze Condition (ON)} \iff \Big( \text{Upper}_{\text{BB}} < \text{Upper}_{\text{KC}} \Big) \land \Big( \text{Lower}_{\text{BB}} > \text{Lower}_{\text{KC}} \Big)$$
-* **المعنى الفيزيائي/الكمي:** نطاق بولنجر بالكامل أصبح محصوراً داخل نطاق كيلتنر، مما يؤكد انضغاط التذبذب دون القيمة المتوقعة إحصائياً.
+## 2. معادلة الحجم النسبي اللحظي (Relative Volume - RVOL)
+
+### 2.1 المعادلة القياسية المعتمدة في Wall Street
+لا يُحسب الحجم النسبي بمقارنة حجم اليوم بالمتوسط اليومي الكامل فقط، بل بمقارنة **الحجم المتراكم في اللحظة الزمنية الحالية ($t$)** بـ **متوسط الحجم التراكمي لنفس الدقيقة** خلال الـ 20 يوماً الماضية:
+
+$$\text{RVOL}_{t} = \frac{\text{CumulativeVolume}_{\text{Today}}(t)}{\frac{1}{20} \sum_{d=1}^{20} \text{CumulativeVolume}_{d}(t)}$$
+
+وفي التحليل اليومي الشامل:
+$$\text{RVOL}_{\text{Daily}} = \frac{\text{Current Bar Volume}}{\text{SMA}(\text{Volume}, 20)}$$
+
+- **$\text{RVOL} \ge 2.0$:** دخول سيولة مؤسسية استثنائية (Institutional Footprint).
+- **$\text{RVOL} \ge 5.0$:** حالة انفجار سعري هائل (Supernova Spike).
+- **$\text{RVOL} < 0.8$:** جفاف حجمي (Volume Dry-Up).
 
 ---
 
-### ج. مذبذب الزخم والانحدار الخطي (Momentum Oscillator via Linear Regression):
-لقياس اتجاه وقوة الانفجار قبل وأثناء حدوثه:
-1. حساب فرق السعر عن خط منتصف القناة:
-   $$\Delta_t = \text{Close}_t - \left( \frac{\text{Upper}_{\text{KC}, t} + \text{Lower}_{\text{KC}, t}}{2} \right)$$
-2. تطبيق الانحدار الخطي لآخر $N=20$ شمعة على سلسلة $\Delta$:
-   $$\text{Momentum Value} = \text{Slope} \times (N - 1) + \text{Intercept}$$
-3. تصنيف اتجاه الزخم:
-   * إذا كان $\text{Momentum} > 0 \implies$ **زخم صاعد إيجابي (BULLISH)**
-   * إذا كان $\text{Momentum} < 0 \implies$ **زخم هابط أو تصريفي (BEARISH)**
+## 3. مقارنة المنطق البرمجي في النظام وتحديد الفجوات التقنية
 
----
-
-## 2. المعادلة الرياضية للحجم النسبي (Relative Volume - RVOL)
-
-يقيس مؤشر **RVOL** مقدار شذوذ حجم التداول اللحظي مقارنة بالسلوك الطبيعي للسهم لآخر 20 جلسة تداول:
-
-$$\text{RVOL}_t = \frac{\text{Current Volume}_t}{\text{SMA}_{20}(\text{Volume}_{t-1})}$$
-$$\text{حيث} \quad \text{SMA}_{20}(\text{Volume}) = \frac{1}{20} \sum_{i=1}^{20} \text{Volume}_{t-i}$$
-
-* **المستويات الكمية الدلالية:**
-  * $\text{RVOL} \ge 3.0x$: تدفق سيولة مؤسسية استثنائية (Supernova / Whales Ignition).
-  * $\text{RVOL} \ge 1.5x$: نشاط تداول فوق المتوسط يؤكد صحة الاختراقات.
-  * $\text{RVOL} < 0.8x$: حجم تداول ضعيف يرفع احتمالية الاختراق الوهمي (Fakeout Trap).
-
----
-
-## 3. مقارنة علمية بين المنطق النظري والمنطق البرمجي المطبق في المنصة
-
-| المعيار الكمي | المعادلة العالمية المعتمدة | المنطق البرمجي المنفذ في `server/python_engine.py` | مطابقة المعايير |
+| العنصر الرياضي | المعادلة العالمية الصارمة (John Carter / Wall St) | التطبيق في المحرك (Python FastAPI + Node.js) | تقييم الدقة وتأثيرها على المتداول |
 | :--- | :--- | :--- | :--- |
-| **بولنجر باند** | $\text{SMA}_{20} \pm 2.0\sigma_{20}$ | `close.rolling(20).mean()` + `2.0 * close.rolling(20).std(ddof=0)` | ✅ 100% تطابق تام |
-| **قنوات كيلتنر** | $\text{EMA}_{20} \pm 1.5\text{ATR}_{14}$ | `close.ewm(span=20)` + `1.5 * Wilder's ATR(14)` | ✅ 100% تطابق تام |
-| **مذبذب الزخم** | Linear Regression of $\Delta_{20}$ | `np.polyfit(np.arange(20), delta, 1)` عبر مكتبة `NumPy` | ✅ 100% تطابق تام |
-| **مؤشر CMF** | $\frac{\sum \text{MFV}_{20}}{\sum \text{Vol}_{20}}$ | `mfm * volume / volume.rolling(20).sum()` | ✅ 100% تطابق تام |
-| **الحجم النسبي RVOL** | $\frac{\text{Current Vol}}{\text{SMA}_{20}(\text{Vol})}$ | `current_volume / volume.tail(20).mean()` | ✅ 100% تطابق تام |
+| **Keltner Channel Multiplier** | $1.5 \times \text{ATR}$ أو $2.0 \times \text{ATR}$ | تم تثبيت المضاعف عند $1.5 \times \text{ATR}$ | ✅ **مطابق 100%** للمعيار القياسي المعتمد في Thinkorswim و TradingView. |
+| **نوع تنعيم ATR** | Wilder's Smoothing ($\alpha = 1/14$) | تم استخدام Wilder's EWM ($\alpha = 1/14$) في بايثون و Node | ✅ **دقيق**، يمنع الإشارات الزائفة الناتجة عن الـ SMA البسيط. |
+| **Linear Regression Momentum** | انحدار خطي لـ 20 فترة لفرق السعر عن متوسط القناة | تم تطبيق `np.polyfit(x, delta, 1)` في بايثون | ✅ **حتمي وخالي من التخمين**، يرصد انعطاف الهيستوجرام قبل الشموع. |
+| **RVOL في الأسهم الحديثة (IPO)** | تكييف نافذة المتوسط إذا كان التاريخ أقل من 20 يوماً | استخدام `min(20, n_bars)` التكيفي في `python_engine.py` | ✅ **يعالج فجوة أسهم الـ IPOs** التي كان يتجاهلها الفلتر التقليدي. |
+| **حساب Chaikin Money Flow (CMF)** | $\frac{\sum \text{MFV}_{20}}{\sum \text{Volume}_{20}}$ حيث $\text{MFM} = \frac{(C-L)-(H-C)}{H-L}$ | حماية من القسمة على صفر عند تساوي High=Low | ✅ **يمنع انهيار السيرفر** عند توقف التداول المؤقت (Halts). |
 
 ---
 
-## 4. الفجوات التي قد تسبب نتائج مضللة وكيف تم علاجها جذرياً
-
-1. **فجوة الأسهم الحديثة والاكتتابات (IPO Short-History Gap):**
-   * *المشكلة:* مؤشر Carter التقليدي يفشل ويتوقف تماماً إذا كان تاريخ السهم أقل من 20 شمعة يومية.
-   * *العلاج المطبق:* تطبيق **النوافذ التكيفية (Adaptive Window: 10 to 19 bars)** بحيث يستطيع النظام تحليل أسهم الاكتتابات الساخنة دون التضحية بالدقة الرياضية.
-
-2. **فجوة مصيدة الارتفاع المتأخر (Late Spike / Climax Trap):**
-   * *المشكلة:* صعود سهم +80% أو +120% يجعل مؤشرات الزخم تعطيه قراءة إيجابية مضللة رغم وصوله لذروة التصريف المؤسسي.
-   * *العلاج المطبق:* تطبيق فلتر عقابي يخصم 25 نقطة (`CLIMAX_EXHAUSTION`) من أي سهم تجاوز ارتفاعه +35%، وحظر إرساله على التيليجرام لمنع الشراء في القمم.
-
-3. **فجوة تكرار الأسهم في جميع الأقسام (Category Overlap):**
-   * *المشكلة:* تشابه الفلاتر كان يؤدي لظهور نفس الأسهم في قسم TTM وقسم الحيتان وقسم البيني ستوك.
-   * *العلاج المطبق:* عزل شروط كل قسم، بحيث يشترط قسم TTM انحباس التذبذب مع حركة هادئة تحت 15%، بينما يشترط قسم الحيتان تدفق سيولة موجباً CMF > 0.15 وتداولاً فوق الـ VWAP.
+## 4. الفجوات المحتملة التي تم تأمينها في النظام
+1. **فجوة الأسهم المعلقة (Halts) والشموع عديمة التذبذب ($H = L$):**  
+   في حال حدوث Halt، يكون $H = L$ مما يؤدي إلى قسمة على صفر في معادلة Money Flow Multiplier. تم تأمينها برمجياً باستبدال الصفر بـ NaN ومعالجتها تلقائياً.
+2. **فجوة الأسهم حديثة الإدراج (Low Bar Count):**  
+   تم إلزام النظام بحد أدنى 10 شموع، مع تصغير نافذة الـ Rolling Window تلقائياً لأسهم الـ IPOs لمنع استبعادها من رادار الفرص الساخنة.
+3. **فجوة طوابع الوقت وتخزين المتصفح (Browser Caching):**  
+   تم ربط كل استدعاء رياضي بـ Cache-Busting Timestamp ديناميكي `_t=Date.now()` يمنع عرض قراءات قديمة على واجهة المتداول.

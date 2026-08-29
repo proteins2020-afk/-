@@ -186,6 +186,129 @@ export const OBSERVER_AGENTS_CONFIG: ObserverAgentConfig[] = [
  */
 const agentHistoryStats = new Map<number, { total: number; successes: number; lastSuccessTime?: string }>();
 
+export interface AgentSweepMetric {
+  agentId: number;
+  agentName: string;
+  category: string;
+  source: string;
+  latencyMs: number;
+  stockCount: number;
+  status: 'success' | 'warning' | 'scanning' | 'idle';
+  error?: string;
+  timestamp: number;
+  isStaleOrSlow: boolean;
+}
+
+export interface SweepBatchRecord {
+  id: string;
+  timestamp: number;
+  formattedTime: string;
+  totalDurationMs: number;
+  fastestAgent: { id: number; name: string; latencyMs: number };
+  slowestAgent: { id: number; name: string; latencyMs: number };
+  avgLatencyMs: number;
+  totalUniqueStocks: number;
+  hangingOrStaleCount: number;
+  agentMetrics: AgentSweepMetric[];
+}
+
+// In-memory telemetry log for sweep history (up to last 30 sweeps)
+const sweepHistoryLog: SweepBatchRecord[] = [];
+
+export function getSweepHistory(): SweepBatchRecord[] {
+  return [...sweepHistoryLog];
+}
+
+export function clearSweepHistory(): void {
+  sweepHistoryLog.length = 0;
+}
+
+/**
+ * Ping / Test a single Observer Agent on demand to verify live latency and check for hung states
+ */
+export async function pingSingleObserverAgent(
+  agentId: number,
+  forceFresh: boolean = true
+): Promise<ObserverAgentStatus> {
+  const agent = OBSERVER_AGENTS_CONFIG.find((a) => a.id === agentId);
+  if (!agent) {
+    throw new Error(`Agent with ID ${agentId} not found`);
+  }
+
+  const startTime = performance.now();
+  const stats = agentHistoryStats.get(agent.id) || { total: 0, successes: 0 };
+  stats.total += 1;
+  agentHistoryStats.set(agent.id, stats);
+
+  try {
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 18000); // 18s safeguard
+
+    const targetUrl = agent.fetchEndpoint(forceFresh);
+    const urlWithCb = targetUrl.includes('?') ? `${targetUrl}&_t=${Date.now()}` : `${targetUrl}?_t=${Date.now()}`;
+
+    const res = await fetch(urlWithCb, {
+      signal: controller.signal,
+      headers: {
+        Accept: 'application/json',
+        'Cache-Control': 'no-cache, no-store, must-revalidate',
+        Pragma: 'no-cache',
+      },
+    });
+    clearTimeout(timeoutId);
+
+    const latencyMs = Math.round(performance.now() - startTime);
+
+    if (!res.ok) {
+      throw new Error(`HTTP ${res.status}`);
+    }
+
+    const data = await res.json();
+    const returnedStocks: StockMetric[] = Array.isArray(data.stocks) ? data.stocks : [];
+
+    const nowStr = new Date().toLocaleTimeString('ar-SA');
+    stats.successes += 1;
+    stats.lastSuccessTime = nowStr;
+    agentHistoryStats.set(agent.id, stats);
+
+    const healthScore = Math.min(100, Math.max(40, Math.round((stats.successes / stats.total) * 100) - (latencyMs > 3000 ? 10 : 0)));
+
+    return {
+      id: agent.id,
+      name: agent.name,
+      category: String(agent.category),
+      source: agent.source,
+      status: returnedStocks.length > 0 ? 'success' : 'warning',
+      stockCount: returnedStocks.length,
+      latencyMs,
+      description: agent.description,
+      lastSuccessTimestamp: nowStr,
+      totalRequests: stats.total,
+      successfulRequests: stats.successes,
+      dataHealthScore: healthScore,
+    };
+  } catch (err: any) {
+    const latencyMs = Math.round(performance.now() - startTime);
+    const healthScore = Math.max(10, Math.round((stats.successes / stats.total) * 100));
+
+    return {
+      id: agent.id,
+      name: agent.name,
+      category: String(agent.category),
+      source: agent.source,
+      status: 'warning',
+      stockCount: 0,
+      latencyMs,
+      description: `${agent.description} (${err?.message || 'Connection Error'})`,
+      lastSuccessTimestamp: stats.lastSuccessTime || 'لم يتوفر بعد',
+      totalRequests: stats.total,
+      successfulRequests: stats.successes,
+      dataHealthScore: healthScore,
+      lastError: err?.message || 'خطأ في الاتصال أو انقطاع المهلة',
+    };
+  }
+}
+
 /**
  * Execute parallel fetch across all 20 Observer Agents
  * Merges unique stock items, updating with the latest/highest scores and deduplicating by ticker.
@@ -193,8 +316,11 @@ const agentHistoryStats = new Map<number, { total: number; successes: number; la
 export async function executeParallelObserverSweep(
   onAgentUpdate?: (agentId: number, status: ObserverAgentStatus) => void,
   forceFresh: boolean = false
-): Promise<{ mergedStocks: StockMetric[]; agentStatuses: ObserverAgentStatus[] }> {
+): Promise<{ mergedStocks: StockMetric[]; agentStatuses: ObserverAgentStatus[]; sweepRecord: SweepBatchRecord }> {
   const stockMap = new Map<string, StockMetric>();
+  const sweepStartTime = performance.now();
+  const timestamp = Date.now();
+  const formattedTime = new Date().toLocaleTimeString('ar-SA');
 
   const promises = OBSERVER_AGENTS_CONFIG.map(async (agent) => {
     const startTime = performance.now();
@@ -223,9 +349,16 @@ export async function executeParallelObserverSweep(
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s individual agent timeout
 
-      const res = await fetch(agent.fetchEndpoint(forceFresh), {
+      const targetUrl = agent.fetchEndpoint(forceFresh);
+      const urlWithCb = targetUrl.includes('?') ? `${targetUrl}&_t=${Date.now()}` : `${targetUrl}?_t=${Date.now()}`;
+
+      const res = await fetch(urlWithCb, {
         signal: controller.signal,
-        headers: { Accept: 'application/json' },
+        headers: {
+          Accept: 'application/json',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          Pragma: 'no-cache',
+        },
       });
       clearTimeout(timeoutId);
 
@@ -307,9 +440,51 @@ export async function executeParallelObserverSweep(
 
   const finalStatuses = await Promise.all(promises);
   const mergedStocks = Array.from(stockMap.values());
+  const totalDurationMs = Math.round(performance.now() - sweepStartTime);
+
+  // Compute Telemetry Metrics
+  const agentMetrics: AgentSweepMetric[] = finalStatuses.map((s) => ({
+    agentId: s.id,
+    agentName: s.name,
+    category: s.category,
+    source: s.source,
+    latencyMs: s.latencyMs,
+    stockCount: s.stockCount,
+    status: s.status,
+    error: s.lastError,
+    timestamp,
+    isStaleOrSlow: s.latencyMs > 3000 || s.stockCount === 0 || s.status === 'warning',
+  }));
+
+  const sortedByLatency = [...finalStatuses].sort((a, b) => a.latencyMs - b.latencyMs);
+  const fastest = sortedByLatency[0] || { id: 1, name: 'Supernova Hunter', latencyMs: 0 };
+  const slowest = sortedByLatency[sortedByLatency.length - 1] || { id: 20, name: 'Aggregator', latencyMs: 0 };
+  const sumLatency = finalStatuses.reduce((acc, a) => acc + (a.latencyMs || 0), 0);
+  const avgLatencyMs = Math.round(sumLatency / (finalStatuses.length || 1));
+  const hangingOrStaleCount = agentMetrics.filter((m) => m.isStaleOrSlow).length;
+
+  const sweepRecord: SweepBatchRecord = {
+    id: `sweep-${timestamp}`,
+    timestamp,
+    formattedTime,
+    totalDurationMs,
+    fastestAgent: { id: fastest.id, name: fastest.name, latencyMs: fastest.latencyMs },
+    slowestAgent: { id: slowest.id, name: slowest.name, latencyMs: slowest.latencyMs },
+    avgLatencyMs,
+    totalUniqueStocks: mergedStocks.length,
+    hangingOrStaleCount,
+    agentMetrics,
+  };
+
+  // Keep last 30 sweeps in memory
+  sweepHistoryLog.unshift(sweepRecord);
+  if (sweepHistoryLog.length > 30) {
+    sweepHistoryLog.pop();
+  }
 
   return {
     mergedStocks,
     agentStatuses: finalStatuses,
+    sweepRecord,
   };
 }

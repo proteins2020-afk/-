@@ -1,6 +1,6 @@
 import React from 'react';
 import { StockMetric } from '../types';
-import { TrendingUp, TrendingDown, Zap, Lock, AlertTriangle, ChevronLeft, ShieldCheck, Target, Plus, BookOpen } from 'lucide-react';
+import { TrendingUp, TrendingDown, Zap, Lock, AlertTriangle, ChevronLeft, ShieldCheck, Target, Plus, BookOpen, Calculator } from 'lucide-react';
 
 interface StockCardProps {
   stock: StockMetric;
@@ -234,12 +234,24 @@ export const StockCard: React.FC<StockCardProps> = ({ stock, onSelect, onAddToTr
                   e.stopPropagation();
                   onAddToTradeLog(stock);
                 }}
-                className="p-1 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-300 transition"
+                className="p-1 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-300 transition cursor-pointer"
                 title="حفظ في سجل المضاربات"
               >
                 <Plus className="w-3.5 h-3.5" />
               </button>
             )}
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                const event = new CustomEvent('open-risk-calculator', { detail: stock });
+                window.dispatchEvent(event);
+              }}
+              className="p-1 rounded bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-300 transition cursor-pointer"
+              title="حساب حجم الصفقة والمخاطرة"
+            >
+              <Calculator className="w-3.5 h-3.5" />
+            </button>
           </div>
           <div className="flex items-center gap-1 text-amber-400 font-bold group-hover:translate-x-[-2px] transition-transform">
             <span>الخطة</span>

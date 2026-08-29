@@ -1,6 +1,6 @@
 import React from 'react';
 import { StockMetric } from '../types';
-import { TrendingUp, TrendingDown, Zap, AlertTriangle, ArrowUpDown, ChevronLeft, Plus } from 'lucide-react';
+import { TrendingUp, TrendingDown, Zap, AlertTriangle, ArrowUpDown, ChevronLeft, Plus, Calculator } from 'lucide-react';
 
 interface ScannerTableProps {
   stocks: StockMetric[];
@@ -224,12 +224,24 @@ export const ScannerTable: React.FC<ScannerTableProps> = ({ stocks, onSelect, on
                             e.stopPropagation();
                             onAddToTradeLog(stock);
                           }}
-                          className="p-1 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-300 rounded-lg transition"
+                          className="p-1 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-300 rounded-lg transition cursor-pointer"
                           title="حفظ في سجل المضاربات"
                         >
                           <Plus className="w-3.5 h-3.5" />
                         </button>
                       )}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          const event = new CustomEvent('open-risk-calculator', { detail: stock });
+                          window.dispatchEvent(event);
+                        }}
+                        className="p-1 bg-slate-800 hover:bg-amber-500 hover:text-slate-950 text-slate-300 rounded-lg transition cursor-pointer border border-slate-700/60"
+                        title="حساب حجم الصفقة والمخاطرة"
+                      >
+                        <Calculator className="w-3.5 h-3.5" />
+                      </button>
                       <button
                         onClick={(e) => {
                           e.stopPropagation();

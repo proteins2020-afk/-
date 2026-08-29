@@ -35,8 +35,9 @@ import { RiskCalculator } from './components/RiskCalculator';
 import { PythonScriptModal } from './components/PythonScriptModal';
 import { TradeLogModal } from './components/TradeLogModal';
 import { TruthGuideModal } from './components/TruthGuideModal';
-import { Navbar } from './components/Navbar';
+import { Navbar, FastApiDiagnosticInfo } from './components/Navbar';
 import { AgentObserverPanel, ObserverAgentStatus } from './components/AgentObserverPanel';
+import { AgentLatencyDiagnosticModal } from './components/AgentLatencyDiagnosticModal';
 import { executeParallelObserverSweep, OBSERVER_AGENTS_CONFIG } from './utils/observerEngine';
 
 export function App() {
@@ -52,6 +53,58 @@ export function App() {
   const [soundEnabled, setSoundEnabled] = useState<boolean>(true);
   const [lastScannedTime, setLastScannedTime] = useState<string>('');
   const [scanCount, setScanCount] = useState<number>(0);
+  const [fastApiHealthy, setFastApiHealthy] = useState<boolean>(true);
+  const [fastApiDiagnostic, setFastApiDiagnostic] = useState<FastApiDiagnosticInfo | null>(null);
+
+  // Periodic FastAPI quantitative calculation verification and health check
+  useEffect(() => {
+    const checkFastApiHealth = async () => {
+      try {
+        const res = await fetch(`/api/python/health?_t=${Date.now()}`, {
+          headers: {
+            'Cache-Control': 'no-cache, no-store, must-revalidate',
+            'Pragma': 'no-cache',
+          },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          const isHealthy = data.success === true && (data.healthy === true || data.status === 'healthy');
+          const isVerified = data.metricsVerified === true || isHealthy;
+          
+          setFastApiHealthy(isHealthy);
+          setFastApiDiagnostic({
+            healthy: isHealthy,
+            calculationFresh: data.calculationFresh !== false,
+            metricsVerified: isVerified,
+            engineLatencyMs: data.engineLatencyMs ?? data.totalLatencyMs,
+            totalLatencyMs: data.totalLatencyMs,
+            serverTimestamp: data.serverTimestamp || new Date().toISOString(),
+          });
+        } else {
+          setFastApiHealthy(false);
+          setFastApiDiagnostic({
+            healthy: false,
+            calculationFresh: false,
+            metricsVerified: false,
+            engineLatencyMs: 0,
+            serverTimestamp: new Date().toISOString(),
+          });
+        }
+      } catch {
+        setFastApiHealthy(false);
+        setFastApiDiagnostic({
+          healthy: false,
+          calculationFresh: false,
+          metricsVerified: false,
+          engineLatencyMs: 0,
+          serverTimestamp: new Date().toISOString(),
+        });
+      }
+    };
+    checkFastApiHealth();
+    const interval = setInterval(checkFastApiHealth, 15000);
+    return () => clearInterval(interval);
+  }, []);
 
   // Focus Lite Mode State (persisted in localStorage)
   const [focusLiteMode, setFocusLiteMode] = useState<boolean>(() => {
@@ -92,9 +145,35 @@ export function App() {
 
   // Modals state
   const [showRiskCalc, setShowRiskCalc] = useState<boolean>(false);
+  const [riskCalcStock, setRiskCalcStock] = useState<StockMetric | null>(null);
   const [showPythonScript, setShowPythonScript] = useState<boolean>(false);
   const [showTradeLog, setShowTradeLog] = useState<boolean>(false);
   const [showTruthGuide, setShowTruthGuide] = useState<boolean>(false);
+  const [showLatencyDiagnostics, setShowLatencyDiagnostics] = useState<boolean>(false);
+
+  // Compute live average observer latency
+  const avgObserverLatency = useMemo(() => {
+    const list = observerAgents.filter((a) => a.latencyMs > 0);
+    return list.length > 0 ? Math.round(list.reduce((acc, a) => acc + a.latencyMs, 0) / list.length) : 0;
+  }, [observerAgents]);
+
+  // Handle single observer agent live update from diagnostic tool
+  const handleUpdateSingleAgent = useCallback((updatedAgent: ObserverAgentStatus) => {
+    setObserverAgents((prev) =>
+      prev.map((agent) => (agent.id === updatedAgent.id ? updatedAgent : agent))
+    );
+  }, []);
+
+  useEffect(() => {
+    const handleOpenRisk = (e: any) => {
+      if (e?.detail) {
+        setRiskCalcStock(e.detail);
+      }
+      setShowRiskCalc(true);
+    };
+    window.addEventListener('open-risk-calculator', handleOpenRisk);
+    return () => window.removeEventListener('open-risk-calculator', handleOpenRisk);
+  }, []);
 
   // Trade Log State (persisted in localStorage)
   const [tradeLogs, setTradeLogs] = useState<TradeLogItem[]>(() => {
@@ -170,17 +249,25 @@ export function App() {
     }
   }, []);
 
-  // Fetch Live Data from Backend API (With automatic retry and extended 25s timeout)
+  // Fetch Live Data from Backend API (With forced cache-buster and automatic retry)
   const fetchLiveScan = useCallback(async (category: PresetCategory = activeCategory, isSilent = false, forceFresh = false, retryCount = 0) => {
     if (!isSilent) setRefreshing(true);
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 25000); // 25s robust timeout safeguard
       
-      const queryParam = forceFresh ? `?category=${category}&forceRefresh=true` : `?category=${category}`;
+      const timestampBuster = `_t=${Date.now()}`;
+      const queryParam = forceFresh 
+        ? `?category=${encodeURIComponent(category)}&forceRefresh=true&${timestampBuster}` 
+        : `?category=${encodeURIComponent(category)}&${timestampBuster}`;
+      
       const res = await fetch(`/api/scan${queryParam}`, {
         signal: controller.signal,
-        headers: { 'Accept': 'application/json' }
+        headers: { 
+          'Accept': 'application/json',
+          'Cache-Control': 'no-cache, no-store, must-revalidate',
+          'Pragma': 'no-cache'
+        }
       });
       clearTimeout(timeoutId);
 
@@ -382,7 +469,7 @@ export function App() {
 
   const handleCategorySelect = (category: PresetCategory) => {
     setActiveCategory(category);
-    fetchLiveScan(category);
+    fetchLiveScan(category, false, true);
   };
 
   // Dynamic Raw Data Filtering & Outlier Protection Logic (Strict Momentum Enforced)
@@ -441,18 +528,22 @@ export function App() {
       <Navbar
         activeCategory={activeCategory}
         onSelectCategory={handleCategorySelect}
-        onRefresh={() => fetchLiveScan(activeCategory)}
+        onRefresh={() => fetchLiveScan(activeCategory, false, true)}
         isLoading={refreshing || loading}
         onOpenPython={() => setShowPythonScript(true)}
         onOpenCalculator={() => setShowRiskCalc(true)}
         onOpenTradeLog={() => setShowTradeLog(true)}
         onOpenTruthGuide={() => setShowTruthGuide(true)}
+        onOpenLatencyDiagnostics={() => setShowLatencyDiagnostics(true)}
+        avgObserverLatency={avgObserverLatency}
         tradeCount={tradeLogs.length}
         lastUpdated={lastScannedTime}
         focusLiteMode={focusLiteMode}
         onToggleFocusLite={handleToggleFocusLite}
         soundEnabled={soundEnabled}
         onToggleSound={() => setSoundEnabled(!soundEnabled)}
+        fastApiHealthy={fastApiHealthy}
+        fastApiDiagnostic={fastApiDiagnostic}
       />
 
       {/* Main Container */}
@@ -547,6 +638,7 @@ export function App() {
             isObserving={isObserving}
             totalUniqueStocks={stocks.length}
             onTriggerObserverSweep={() => trigger20AgentObserverSweep(true)}
+            onOpenLatencyDiagnostics={() => setShowLatencyDiagnostics(true)}
           />
         )}
 
@@ -820,11 +912,14 @@ export function App() {
 
       {showRiskCalc && (
         <RiskCalculator
-          onClose={() => setShowRiskCalc(false)}
-          defaultPrice={selectedStock?.price || 10.0}
-          defaultStop={selectedStock?.setup?.stopLoss || ((selectedStock?.price || 10) * 0.95)}
-          defaultTarget={selectedStock?.setup?.target1 || ((selectedStock?.price || 10) * 1.2)}
-          ticker={selectedStock?.ticker || 'سهمك المختار'}
+          onClose={() => {
+            setShowRiskCalc(false);
+            setRiskCalcStock(null);
+          }}
+          defaultPrice={riskCalcStock?.price || selectedStock?.price || 10.0}
+          defaultStop={riskCalcStock?.setup?.stopLoss || selectedStock?.setup?.stopLoss || (((riskCalcStock || selectedStock)?.price || 10) * 0.95)}
+          defaultTarget={riskCalcStock?.setup?.target1 || selectedStock?.setup?.target1 || (((riskCalcStock || selectedStock)?.price || 10) * 1.2)}
+          ticker={riskCalcStock?.ticker || selectedStock?.ticker || 'سهمك المختار'}
         />
       )}
 
@@ -849,6 +944,19 @@ export function App() {
 
       {showTruthGuide && (
         <TruthGuideModal onClose={() => setShowTruthGuide(false)} />
+      )}
+
+      {showLatencyDiagnostics && (
+        <AgentLatencyDiagnosticModal
+          isOpen={showLatencyDiagnostics}
+          onClose={() => setShowLatencyDiagnostics(false)}
+          agents={observerAgents}
+          isObserving={isObserving}
+          onTriggerObserverSweep={() => trigger20AgentObserverSweep(true)}
+          fastApiHealthy={fastApiHealthy}
+          fastApiDiagnostic={fastApiDiagnostic}
+          onUpdateSingleAgent={handleUpdateSingleAgent}
+        />
       )}
     </div>
   );

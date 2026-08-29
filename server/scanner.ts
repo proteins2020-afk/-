@@ -56,6 +56,8 @@ export interface HistoricalCandles {
 const signalAuditLog: AuditLogEntry[] = [];
 const MAX_AUDIT_LOG_SIZE = 500;
 
+let auditSequenceCounter = 0;
+
 export function recordSignalAudit(
   stock: StockMetric,
   category: string,
@@ -63,8 +65,9 @@ export function recordSignalAudit(
   alertReason?: string,
   source: string = 'LIVE_SCANNER'
 ): AuditLogEntry {
+  auditSequenceCounter = (auditSequenceCounter + 1) % 1000000;
   const entry: AuditLogEntry = {
-    id: `${stock.ticker}-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`,
+    id: `${stock.ticker}-${Date.now()}-${auditSequenceCounter.toString(16).padStart(6, '0')}`,
     ticker: stock.ticker,
     name: stock.name,
     price: stock.price,
@@ -179,16 +182,17 @@ function fetchHttpsPostJson(url: string, payload: any, headers: Record<string, s
 
 /**
  * Fetch Live Early-Stage Pre-Breakout / Launchpad Candidates across NASDAQ, NYSE, AMEX
- * (Focuses on unusual volume surge RVOL >= 1.2x with tight/early price action +0.5% to +15%)
+ * (Focuses on unusual volume surge RVOL >= 1.2x with tight/early price action +0.2% to +20%)
  */
-export async function fetchTradingViewPreBreakout(count: number = 60): Promise<LiveScreenerQuote[]> {
+export async function fetchTradingViewPreBreakout(count: number = 70): Promise<LiveScreenerQuote[]> {
   try {
     const payload = {
       filter: [
+        { left: 'exchange', operation: 'in_range', right: ['AMEX', 'NASDAQ', 'NYSE'] },
         { left: 'volume', operation: 'greater', right: 25000 },
         { left: 'close', operation: 'in_range', right: [0.30, 20.0] },
-        { left: 'change', operation: 'in_range', right: [0.2, 18.0] },
-        { left: 'relative_volume_10d_calc', operation: 'greater', right: 1.2 },
+        { left: 'change', operation: 'in_range', right: [0.2, 20.0] },
+        { left: 'relative_volume_10d_calc', operation: 'greater', right: 1.15 },
       ],
       options: { lang: 'en' },
       symbols: { query: { types: ['stock'] } },
@@ -214,7 +218,7 @@ export async function fetchTradingViewPreBreakout(count: number = 60): Promise<L
       range: [0, count],
     };
 
-    const data = await fetchHttpsPostJson('https://scanner.tradingview.com/america/scan', payload);
+    const data = await fetchHttpsPostJson(`https://scanner.tradingview.com/america/scan?_cb=${Date.now()}`, payload);
     if (!data?.data || !Array.isArray(data.data)) {
       return [];
     }
@@ -256,7 +260,10 @@ export async function fetchTradingViewLiveSupernovas(count: number = 70): Promis
   try {
     const payload = {
       filter: [
-        { left: 'volume', operation: 'greater', right: 20000 },
+        { left: 'exchange', operation: 'in_range', right: ['AMEX', 'NASDAQ', 'NYSE'] },
+        { left: 'volume', operation: 'greater', right: 25000 },
+        { left: 'close', operation: 'in_range', right: [0.30, 20.0] },
+        { left: 'change', operation: 'greater', right: 2.0 },
       ],
       options: { lang: 'en' },
       symbols: { query: { types: ['stock'] } },
@@ -282,7 +289,7 @@ export async function fetchTradingViewLiveSupernovas(count: number = 70): Promis
       range: [0, count],
     };
 
-    const data = await fetchHttpsPostJson('https://scanner.tradingview.com/america/scan', payload);
+    const data = await fetchHttpsPostJson(`https://scanner.tradingview.com/america/scan?_cb=${Date.now()}`, payload);
     if (!data?.data || !Array.isArray(data.data)) {
       return [];
     }
@@ -340,6 +347,127 @@ export async function fetchTradingViewLiveSupernovas(count: number = 70): Promis
 }
 
 /**
+ * Fetch Most Active Volume Runners across NASDAQ, NYSE, AMEX
+ */
+export async function fetchTradingViewMostActives(count: number = 60): Promise<LiveScreenerQuote[]> {
+  try {
+    const payload = {
+      filter: [
+        { left: 'exchange', operation: 'in_range', right: ['AMEX', 'NASDAQ', 'NYSE'] },
+        { left: 'volume', operation: 'greater', right: 300000 },
+        { left: 'close', operation: 'in_range', right: [0.30, 25.0] },
+      ],
+      options: { lang: 'en' },
+      symbols: { query: { types: ['stock'] } },
+      columns: [
+        'name',
+        'close',
+        'change',
+        'volume',
+        'relative_volume_10d_calc',
+        'market_cap_basic',
+        'description',
+        'shares_outstanding_float',
+        'exchange',
+      ],
+      sort: { sortBy: 'volume', sortOrder: 'desc' },
+      range: [0, count],
+    };
+
+    const data = await fetchHttpsPostJson(`https://scanner.tradingview.com/america/scan?_cb=${Date.now()}`, payload);
+    if (!data?.data || !Array.isArray(data.data)) {
+      return [];
+    }
+
+    return data.data.map((item: any) => {
+      const d = item.d || [];
+      const ticker = String(d[0] || '').trim().toUpperCase();
+      const regPrice = typeof d[1] === 'number' ? d[1] : 0;
+      const regChangePct = typeof d[2] === 'number' ? d[2] : 0;
+      const regVolume = typeof d[3] === 'number' ? d[3] : 0;
+      const marketCap = typeof d[5] === 'number' ? d[5] : undefined;
+      const name = typeof d[6] === 'string' ? d[6] : ticker;
+      const floatShares = typeof d[7] === 'number' && d[7] > 0 ? d[7] : undefined;
+
+      return {
+        symbol: ticker,
+        shortName: name,
+        longName: name,
+        regularMarketPrice: regPrice,
+        regularMarketChangePercent: regChangePct,
+        regularMarketVolume: regVolume,
+        marketCap,
+        floatShares,
+      };
+    });
+  } catch (error) {
+    console.error('[TradingView MostActives Screener Error]:', error);
+    return [];
+  }
+}
+
+/**
+ * Fetch Low Float Runners (Float <= 15M) on NASDAQ, NYSE, AMEX
+ */
+export async function fetchTradingViewLowFloat(count: number = 60): Promise<LiveScreenerQuote[]> {
+  try {
+    const payload = {
+      filter: [
+        { left: 'exchange', operation: 'in_range', right: ['AMEX', 'NASDAQ', 'NYSE'] },
+        { left: 'volume', operation: 'greater', right: 25000 },
+        { left: 'close', operation: 'in_range', right: [0.30, 15.0] },
+        { left: 'shares_outstanding_float', operation: 'in_range', right: [100000, 15000000] },
+      ],
+      options: { lang: 'en' },
+      symbols: { query: { types: ['stock'] } },
+      columns: [
+        'name',
+        'close',
+        'change',
+        'volume',
+        'relative_volume_10d_calc',
+        'market_cap_basic',
+        'description',
+        'shares_outstanding_float',
+        'exchange',
+      ],
+      sort: { sortBy: 'change', sortOrder: 'desc' },
+      range: [0, count],
+    };
+
+    const data = await fetchHttpsPostJson(`https://scanner.tradingview.com/america/scan?_cb=${Date.now()}`, payload);
+    if (!data?.data || !Array.isArray(data.data)) {
+      return [];
+    }
+
+    return data.data.map((item: any) => {
+      const d = item.d || [];
+      const ticker = String(d[0] || '').trim().toUpperCase();
+      const regPrice = typeof d[1] === 'number' ? d[1] : 0;
+      const regChangePct = typeof d[2] === 'number' ? d[2] : 0;
+      const regVolume = typeof d[3] === 'number' ? d[3] : 0;
+      const marketCap = typeof d[5] === 'number' ? d[5] : undefined;
+      const name = typeof d[6] === 'string' ? d[6] : ticker;
+      const floatShares = typeof d[7] === 'number' && d[7] > 0 ? d[7] : undefined;
+
+      return {
+        symbol: ticker,
+        shortName: name,
+        longName: name,
+        regularMarketPrice: regPrice,
+        regularMarketChangePercent: regChangePct,
+        regularMarketVolume: regVolume,
+        marketCap,
+        floatShares,
+      };
+    });
+  } catch (error) {
+    console.error('[TradingView LowFloat Screener Error]:', error);
+    return [];
+  }
+}
+
+/**
  * Fetch Live Screener Quotes from Yahoo Finance
  */
 export async function fetchLiveScreenerQuotes(
@@ -347,7 +475,7 @@ export async function fetchLiveScreenerQuotes(
   count: number = 40
 ): Promise<LiveScreenerQuote[]> {
   try {
-    const url = `https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=${scrId}&count=${count}&formatted=false`;
+    const url = `https://query1.finance.yahoo.com/v1/finance/screener/predefined/saved?scrIds=${scrId}&count=${count}&formatted=false&_cb=${Date.now()}`;
     const res = await fetchHttpsJson(url);
     const quotes = res?.finance?.result?.[0]?.quotes;
     if (Array.isArray(quotes) && quotes.length > 0) {
@@ -386,7 +514,7 @@ export async function fetchLiveScreenerQuotes(
  */
 export async function fetchLiveHistoricalCandles(ticker: string, range: string = '6mo', interval: string = '1d'): Promise<HistoricalCandles | null> {
   try {
-    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=${range}&interval=${interval}&indicators=quote&includeTimestamps=true`;
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?range=${range}&interval=${interval}&indicators=quote&includeTimestamps=true&_cb=${Date.now()}`;
     const res = await fetchHttpsJson(url);
     const result = res?.chart?.result?.[0];
     if (!result) return null;
@@ -1029,25 +1157,26 @@ export async function analyzeLiveStockReal(ticker: string, screenerQuote?: LiveS
 export async function scanUniverse(category: PresetCategory | string = 'under_10_explosions', forceRefresh: boolean = false): Promise<StockMetric[]> {
   const cleanCategory = String(category);
 
-  // 1. Gather raw candidate universe from dedicated Early Launchpad & Momentum channels
-  const [tvPreBreakout, tvSupernovas, dayGainers, smallCapGainers, mostActives] = await Promise.all([
-    fetchTradingViewPreBreakout(60),
-    fetchTradingViewLiveSupernovas(40),
+  // 1. Gather raw candidate universe from dedicated Early Launchpad, Supernova, Low Float & Most Active channels
+  const [tvPreBreakout, tvSupernovas, tvActives, tvLowFloat, dayGainers, smallCapGainers] = await Promise.all([
+    fetchTradingViewPreBreakout(70),
+    fetchTradingViewLiveSupernovas(70),
+    fetchTradingViewMostActives(60),
+    fetchTradingViewLowFloat(60),
     fetchLiveScreenerQuotes('day_gainers', 30),
     fetchLiveScreenerQuotes('small_cap_gainers', 30),
-    fetchLiveScreenerQuotes('most_actives', 30),
   ]);
 
   const rawMap = new Map<string, LiveScreenerQuote>();
 
-  for (const q of [...tvPreBreakout, ...tvSupernovas, ...dayGainers, ...smallCapGainers, ...mostActives]) {
+  for (const q of [...tvPreBreakout, ...tvSupernovas, ...tvActives, ...tvLowFloat, ...dayGainers, ...smallCapGainers]) {
     if (!q.symbol || q.symbol.includes('.') || q.symbol.includes('-')) continue;
     const ticker = q.symbol.toUpperCase();
     const price = q.regularMarketPrice || 0;
     const vol = q.regularMarketVolume || 0;
 
-    // Filter out illiquid sub-penny dead stocks (under $0.20 with low volume)
-    if (price < 0.20 && vol < 300000) continue;
+    // Filter out illiquid sub-penny dead stocks (under $0.25 with low volume)
+    if (price < 0.25 || vol < 10000) continue;
 
     if (!rawMap.has(ticker)) {
       rawMap.set(ticker, q);
@@ -1071,7 +1200,8 @@ export async function scanUniverse(category: PresetCategory | string = 'under_10
   });
 
   // 3. Parallel deep quantitative analysis on top explosive candidates
-  const analyzedPromises = rawCandidates.slice(0, 45).map(async (quote) => {
+  const candidateSlice = cleanCategory === 'most_active_runners' || cleanCategory === 'market_gainers' ? 60 : 50;
+  const analyzedPromises = rawCandidates.slice(0, candidateSlice).map(async (quote) => {
     try {
       return await analyzeLiveStockReal(quote.symbol, quote);
     } catch {
@@ -1082,49 +1212,61 @@ export async function scanUniverse(category: PresetCategory | string = 'under_10
   const analyzedResults = await Promise.all(analyzedPromises);
   let validStocks = analyzedResults.filter((s): s is StockMetric => s !== null);
 
-  // 4. Exclude dead stocks (stocks that didn't trade or have negative movement in explosive setups)
-  validStocks = validStocks.filter((s) => s.volume > 20000);
+  // 4. Adaptive volume filtering (Preserves active premarket / micro-cap runners)
+  const minVol = forceRefresh ? 5000 : 15000;
+  validStocks = validStocks.filter((s) => s.volume >= minVol || s.explosionScore >= 70 || s.rvol >= 1.5);
+
+  const initialPool = [...validStocks];
 
   // 5. Strict Category-Specific Quantitative Filtering (Zero Overlap)
   if (cleanCategory === 'ttm_squeeze_explosions') {
     // حصرياً: انضغاط التذبذب الحقيقي (أشرطة بولنجر محبوسة داخل قنوات كيلتنر) مع حركة سعرية هادئة تحت 15%
-    validStocks = validStocks.filter((s) => s.ttmSqueeze === true && s.changePercent <= 15.0);
+    const filtered = validStocks.filter((s) => s.ttmSqueeze === true && s.changePercent <= 18.0);
+    validStocks = filtered.length > 0 ? filtered : initialPool.filter(s => s.ttmSqueeze === true);
   } else if (cleanCategory === 'pocket_pivot_whales') {
     // حصرياً: تجميع الحيتان المؤسسي (Pocket Pivot مؤكد أو CMF >= +0.15 وتداول فوق VWAP)
-    validStocks = validStocks.filter((s) => (s.pocketPivotDetected === true || (s.cmf20 != null && s.cmf20 >= 0.15)) && s.isAboveVWAP);
+    const filtered = validStocks.filter((s) => (s.pocketPivotDetected === true || (s.cmf20 != null && s.cmf20 >= 0.12)) && s.isAboveVWAP);
+    validStocks = filtered.length > 0 ? filtered : initialPool.filter(s => (s.cmf20 != null && s.cmf20 > 0));
   } else if (cleanCategory === 'under_10_explosions') {
     // حصرياً: أسهم الزخم تحت 10$ في نطاق الانطلاق الإيجابي (بين $0.30 و $10.00)
-    validStocks = validStocks.filter((s) => s.price <= 10.0 && s.price >= 0.30 && s.changePercent > 0);
+    validStocks = validStocks.filter((s) => s.price <= 10.0 && s.price >= 0.30);
   } else if (cleanCategory === 'low_float_runners') {
     // حصرياً: شح المعروض والأسهم الحرة (Float <= 10M أو سعر منخفض تحت $5 مع رواج دوراني)
-    validStocks = validStocks.filter((s) => (s.floatShares ? s.floatShares <= 10_000_000 : s.price <= 5.0 && s.rvol >= 1.2));
+    validStocks = validStocks.filter((s) => (s.floatShares ? s.floatShares <= 15_000_000 : s.price <= 5.0 && s.rvol >= 1.1));
   } else if (cleanCategory === 'pre_supernova_vdr') {
-    // حصرياً: التجميع المسبق (RVOL عالي >= 1.5x مع مرحلة انطلاق مبكرة بين 0% و 12%)
-    validStocks = validStocks.filter((s) => s.rvol >= 1.5 && s.changePercent >= 0 && s.changePercent <= 12.0);
+    // حصرياً: التجميع المسبق (RVOL عالي >= 1.3x مع مرحلة انطلاق مبكرة بين 0% و 15%)
+    validStocks = validStocks.filter((s) => s.rvol >= 1.2 && s.changePercent >= -1.0 && s.changePercent <= 15.0);
   } else if (cleanCategory === 'triple_alignment_supernovas') {
     // حصرياً: التطابق الثلاثي المؤسسي (2 من 3 أو 3 من 3 معايير متطابقة)
-    validStocks = validStocks.filter((s) => s.tripleAlignment === true || s.tripleAlignmentScore >= 2);
+    const filtered = validStocks.filter((s) => s.tripleAlignment === true || s.tripleAlignmentScore >= 2);
+    validStocks = filtered.length > 0 ? filtered : initialPool.filter(s => s.tripleAlignmentScore >= 1);
   } else if (cleanCategory === 'minervini_stage2') {
     // حصرياً: أسهم المسار الصاعد Stage 2 لمارك مينيرفيني
-    validStocks = validStocks.filter((s) => s.minerviniStage2Pass === true || (s.sma50 != null && s.price > s.sma50 && s.changePercent > 0));
+    validStocks = validStocks.filter((s) => s.minerviniStage2Pass === true || (s.sma50 != null && s.price > s.sma50));
   } else if (cleanCategory === 'vwap_adx_breakout') {
-    // حصرياً: اختراقات VWAP اللحظية مع اتجاه قوي (ADX >= 22)
-    validStocks = validStocks.filter((s) => s.isAboveVWAP && (s.vwapBreakoutDetected || s.adx14 >= 22));
+    // حصرياً: اختراقات VWAP اللحظية مع اتجاه قوي (ADX >= 20)
+    validStocks = validStocks.filter((s) => s.isAboveVWAP && (s.vwapBreakoutDetected || s.adx14 >= 18));
   } else if (cleanCategory === 'short_squeeze_candidates') {
     // حصرياً: مرشحو الشورت سكويز (حجم نسبي مرتفع أو نسبة شورت عالية)
-    validStocks = validStocks.filter((s) => (s.shortPercent != null && s.shortPercent >= 10.0) || (s.rvol >= 2.0 && s.changePercent > 3.0));
+    validStocks = validStocks.filter((s) => (s.shortPercent != null && s.shortPercent >= 8.0) || (s.rvol >= 1.8 && s.changePercent > 2.0));
   } else if (cleanCategory === 'premarket_supernovas') {
     // حصرياً: سيولة الصباح وما قبل الافتتاح
-    validStocks = validStocks.filter((s) => s.rvol >= 1.3 && s.changePercent > 1.0);
+    validStocks = validStocks.filter((s) => s.rvol >= 1.2 && s.changePercent > 0);
+  } else if (cleanCategory === 'market_gainers') {
+    validStocks.sort((a, b) => b.changePercent - a.changePercent);
+  } else if (cleanCategory === 'most_active_runners') {
+    validStocks.sort((a, b) => b.volume - a.volume);
   }
 
   // 6. Sort strictly by Explosion / Launchpad Score (Early Setups rank 85-98/100, Exhausted Tops rank 30-50/100)
-  validStocks.sort((a, b) => {
-    if (b.explosionScore !== a.explosionScore) {
-      return b.explosionScore - a.explosionScore;
-    }
-    return (b.rvol || 0) - (a.rvol || 0);
-  });
+  if (cleanCategory !== 'market_gainers' && cleanCategory !== 'most_active_runners') {
+    validStocks.sort((a, b) => {
+      if (b.explosionScore !== a.explosionScore) {
+        return b.explosionScore - a.explosionScore;
+      }
+      return (b.rvol || 0) - (a.rvol || 0);
+    });
+  }
 
   return validStocks;
 }

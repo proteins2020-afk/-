@@ -42,6 +42,7 @@ interface AgentObserverPanelProps {
   isObserving: boolean;
   totalUniqueStocks: number;
   onTriggerObserverSweep: () => void;
+  onOpenLatencyDiagnostics?: () => void;
 }
 
 export function AgentObserverPanel({
@@ -49,6 +50,7 @@ export function AgentObserverPanel({
   isObserving,
   totalUniqueStocks,
   onTriggerObserverSweep,
+  onOpenLatencyDiagnostics,
 }: AgentObserverPanelProps) {
   const [activeTab, setActiveTab] = useState<'matrix' | 'audit_log'>('matrix');
   const [logFilter, setLogFilter] = useState<'all' | 'success' | 'warning'>('all');
@@ -59,6 +61,9 @@ export function AgentObserverPanel({
   const avgLatency = Math.round(
     agents.filter(a => a.latencyMs > 0).reduce((acc, a) => acc + a.latencyMs, 0) / (agents.filter(a => a.latencyMs > 0).length || 1)
   );
+
+  // Stale agents count (>3000ms or 0 stocks or warning)
+  const staleCount = agents.filter(a => a.latencyMs > 3000 || a.status === 'warning').length;
 
   // Calculate Overall Source Data Health
   const totalHealthSum = agents.reduce((acc, a) => acc + (a.dataHealthScore ?? (a.status === 'success' ? 98 : a.status === 'warning' ? 65 : 85)), 0);
@@ -131,12 +136,35 @@ export function AgentObserverPanel({
               <strong className="text-amber-400 font-bold">{totalUniqueStocks}</strong>
             </div>
             <div className="h-3 w-px bg-slate-800 hidden md:block" />
-            <div className="hidden md:flex items-center gap-1.5 text-slate-300 font-mono">
+            <button
+              onClick={onOpenLatencyDiagnostics}
+              className="hidden md:flex items-center gap-1.5 text-slate-300 font-mono hover:text-cyan-300 transition cursor-pointer"
+              title="انقر لفتح لوحة تشخيص زمن الاستجابة وكشف القنوات المعلقة (Latency Radar)"
+            >
               <Activity className="w-3.5 h-3.5 text-emerald-400" />
               <span>الاستجابة:</span>
               <strong className="text-emerald-400">{avgLatency}ms</strong>
-            </div>
+              {staleCount > 0 && (
+                <span className="w-2 h-2 rounded-full bg-rose-400 animate-ping" title={`${staleCount} قنوات بطيئة`} />
+              )}
+            </button>
           </div>
+
+          {onOpenLatencyDiagnostics && (
+            <button
+              onClick={onOpenLatencyDiagnostics}
+              className="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold rounded-xl border border-slate-700 hover:border-cyan-500/40 flex items-center gap-1.5 transition cursor-pointer"
+              title="فتح لوحة تشخيص زمن الاستجابة وكشف القنوات البطيئة أو المعلقة"
+            >
+              <Activity className="w-3.5 h-3.5 text-cyan-400 animate-pulse" />
+              <span>تشخيص السرعة والتعليق</span>
+              {staleCount > 0 && (
+                <span className="bg-rose-500 text-white text-[10px] font-black px-1.5 py-0.2 rounded-full">
+                  {staleCount}
+                </span>
+              )}
+            </button>
+          )}
 
           <button
             onClick={onTriggerObserverSweep}

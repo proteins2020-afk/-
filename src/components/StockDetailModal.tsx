@@ -15,7 +15,8 @@ import {
   Check,
   FileText,
   ShieldCheck,
-  AlertTriangle
+  AlertTriangle,
+  Calculator
 } from 'lucide-react';
 
 interface StockDetailModalProps {
@@ -590,17 +591,31 @@ export const StockDetailModal: React.FC<StockDetailModalProps> = ({ stock, onClo
         </div>
 
         {/* Modal Footer */}
-        <div className="p-4 border-t border-slate-800 bg-slate-950 flex items-center justify-between text-xs text-slate-400">
+        <div className="p-4 border-t border-slate-800 bg-slate-950 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-400">
           <span className="flex items-center gap-1.5 text-amber-400 font-medium">
-            <ShieldAlert className="w-4 h-4" />
+            <ShieldAlert className="w-4 h-4 shrink-0" />
             <span>قاعدة ذهبية: لا تدخل الصفقة إلا إذا تحقق شرط الاختراق مصحوباً بالسيولة (RVOL).</span>
           </span>
-          <button
-            onClick={onClose}
-            className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition cursor-pointer"
-          >
-            إغلاق
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              onClick={() => {
+                onClose();
+                // trigger global risk calc for this stock
+                const event = new CustomEvent('open-risk-calculator', { detail: stock });
+                window.dispatchEvent(event);
+              }}
+              className="px-4 py-2 bg-amber-500 hover:bg-amber-400 text-slate-950 rounded-lg font-black transition cursor-pointer flex items-center gap-1.5 shadow-md shadow-amber-500/20"
+            >
+              <Calculator className="w-4 h-4" />
+              <span>حساب حجم الصفقة والمخاطرة</span>
+            </button>
+            <button
+              onClick={onClose}
+              className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-lg font-bold transition cursor-pointer"
+            >
+              إغلاق
+            </button>
+          </div>
         </div>
 
       </div>

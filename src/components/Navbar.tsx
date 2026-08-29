@@ -1,6 +1,15 @@
 import React from 'react';
-import { Flame, ShieldAlert, Code2, Calculator, BookOpen, RefreshCw, Radio, Zap } from 'lucide-react';
+import { Flame, ShieldAlert, Code2, Calculator, BookOpen, RefreshCw, Radio, Zap, Activity } from 'lucide-react';
 import { PresetCategory } from '../types';
+
+export interface FastApiDiagnosticInfo {
+  healthy: boolean;
+  calculationFresh?: boolean;
+  metricsVerified?: boolean;
+  engineLatencyMs?: number;
+  totalLatencyMs?: number;
+  serverTimestamp?: string;
+}
 
 interface NavbarProps {
   activeCategory: PresetCategory;
@@ -11,12 +20,16 @@ interface NavbarProps {
   onOpenCalculator: () => void;
   onOpenTruthGuide: () => void;
   onOpenTradeLog: () => void;
+  onOpenLatencyDiagnostics?: () => void;
+  avgObserverLatency?: number;
   tradeCount?: number;
   lastUpdated?: string;
   focusLiteMode?: boolean;
   onToggleFocusLite?: () => void;
   soundEnabled?: boolean;
   onToggleSound?: () => void;
+  fastApiHealthy?: boolean;
+  fastApiDiagnostic?: FastApiDiagnosticInfo | null;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -28,10 +41,14 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenCalculator,
   onOpenTruthGuide,
   onOpenTradeLog,
+  onOpenLatencyDiagnostics,
+  avgObserverLatency,
   tradeCount = 0,
   lastUpdated,
   focusLiteMode = false,
-  onToggleFocusLite
+  onToggleFocusLite,
+  fastApiHealthy = true,
+  fastApiDiagnostic = null,
 }) => {
   const categories: { id: PresetCategory; label: string; icon: string; badge: string }[] = [
     { id: 'pre_supernova_vdr', label: 'صواريخ تحت التجميع المسبق (Pre-Supernova VDR) 🎯🚀', icon: '🎯', badge: 'كشف قبل الانفجار' },
@@ -63,7 +80,31 @@ export const Navbar: React.FC<NavbarProps> = ({
           <span className="text-slate-500">|</span>
           <span className="text-slate-400">بيانات مجانية ومفتوحة عبر Yahoo Finance (قد تتضمن تأخيراً 15 دقيقة) ومعادلات كمية صافية</span>
         </div>
-        <div className="flex items-center gap-4 text-slate-400 text-xs">
+        <div className="flex items-center gap-3 text-slate-400 text-xs">
+          <div 
+            title={
+              fastApiDiagnostic 
+                ? `محرك بايثون الكمي: ${fastApiDiagnostic.healthy ? 'متصل' : 'غير متصل'}\nتأكيد العمليات الرياضية (pandas-ta): ${fastApiDiagnostic.metricsVerified ? 'نعم (100% دقيق)' : 'جاري الفحص'}\nزمن الاستجابة: ${fastApiDiagnostic.engineLatencyMs ?? fastApiDiagnostic.totalLatencyMs ?? 0}ms\nالختم الزمني: ${fastApiDiagnostic.serverTimestamp || 'لحظي'}`
+                : 'محرك بايثون الرياضي'
+            }
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full font-mono text-[11px] border transition-colors shadow-sm ${
+              fastApiHealthy && (!fastApiDiagnostic || fastApiDiagnostic.metricsVerified)
+                ? 'bg-emerald-950/60 border-emerald-500/40 text-emerald-300'
+                : 'bg-rose-950/60 border-rose-500/40 text-rose-300'
+            }`}
+          >
+            <span className={`w-2 h-2 rounded-full ${fastApiHealthy ? 'bg-emerald-400 animate-pulse' : 'bg-rose-400'}`}></span>
+            <span className="font-black">
+              {fastApiHealthy 
+                ? `⚡ Python pandas-ta Live ${fastApiDiagnostic?.engineLatencyMs ? `(${fastApiDiagnostic.engineLatencyMs}ms)` : ''}` 
+                : 'FastAPI Offline (Fallback Active)'}
+            </span>
+            {fastApiHealthy && fastApiDiagnostic?.calculationFresh && (
+              <span className="text-[10px] bg-emerald-500/20 text-emerald-400 px-1.5 py-0.2 rounded font-bold">
+                طازج 100%
+              </span>
+            )}
+          </div>
           {lastUpdated && (
             <span>آخر مسح: <strong className="text-slate-200">{lastUpdated}</strong></span>
           )}
@@ -111,6 +152,22 @@ export const Navbar: React.FC<NavbarProps> = ({
             >
               <Zap className={`w-4 h-4 ${focusLiteMode ? 'fill-slate-950 text-slate-950 animate-bounce' : 'text-amber-400'}`} />
               <span>{focusLiteMode ? '⚡ وضع التركيز الخفيف (مفعل)' : '⚡ تفعيل وضع التركيز الخفيف'}</span>
+            </button>
+          )}
+
+          {onOpenLatencyDiagnostics && (
+            <button
+              onClick={onOpenLatencyDiagnostics}
+              className="flex items-center gap-1.5 px-3 py-2 text-xs font-bold text-cyan-300 bg-cyan-500/10 hover:bg-cyan-500/20 rounded-lg border border-cyan-500/30 transition shadow-sm cursor-pointer"
+              title="فتح لوحة تشخيص زمن استجابة قنوات المسح الـ 20 وكشف الحلقات المعلقة"
+            >
+              <Activity className="w-4 h-4 text-cyan-400 animate-pulse" />
+              <span>تشخيص السرعة</span>
+              {avgObserverLatency !== undefined && avgObserverLatency > 0 && (
+                <span className="bg-cyan-500/20 text-cyan-300 text-[10px] font-mono font-bold px-1.5 py-0.2 rounded">
+                  {avgObserverLatency}ms
+                </span>
+              )}
             </button>
           )}
 

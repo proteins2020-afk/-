@@ -3,7 +3,6 @@ import path from 'path';
 import { spawn } from 'child_process';
 import { createServer as createViteServer } from 'vite';
 import { scanUniverse, analyzeLiveStockReal, fetchLiveScreenerQuotes, getSignalAuditLog } from './server/scanner';
-import { telegramService } from './server/telegram';
 import { checkSecDilutionRisk } from './server/sec_edgar';
 
 // Launch FastAPI Python Quantitative Engine Daemon
@@ -42,6 +41,15 @@ async function startServer() {
 
   app.use(express.json());
 
+  // Global Anti-Cache Middleware for all API routes (Enforces dynamic live calculations)
+  app.use('/api', (req, res, next) => {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, proxy-revalidate, max-age=0');
+    res.setHeader('Pragma', 'no-cache');
+    res.setHeader('Expires', '0');
+    res.setHeader('Surrogate-Control', 'no-store');
+    next();
+  });
+
   // Health check endpoint
   app.get('/api/health', (req, res) => {
     res.json({
@@ -54,17 +62,36 @@ async function startServer() {
     });
   });
 
-  // Python Engine Health Check Endpoint
+  // Python Engine Health Check & Deep Mathematical Diagnostic Endpoint
   app.get('/api/python/health', async (req, res) => {
+    const startTime = Date.now();
     try {
-      const resp = await fetch('http://127.0.0.1:8000/health', { signal: AbortSignal.timeout(1500) });
+      const resp = await fetch('http://127.0.0.1:8000/health', { signal: AbortSignal.timeout(2500) });
+      const durationMs = Date.now() - startTime;
       if (resp.ok) {
         const data = await resp.json();
-        return res.json({ success: true, ...data });
+        return res.json({
+          success: true,
+          healthy: data.status === 'healthy',
+          calculationFresh: data.calculation_fresh === true,
+          metricsVerified: data.metrics_verified === true,
+          engineLatencyMs: data.latency_ms || durationMs,
+          totalLatencyMs: durationMs,
+          serverTimestamp: data.server_timestamp || new Date().toISOString(),
+          sampleMetrics: data.sample_metrics,
+          engine: data.engine || 'FastAPI + Pandas + TA + NumPy',
+        });
       }
-      return res.status(503).json({ success: false, message: 'FastAPI returned non-200' });
+      return res.status(503).json({ success: false, healthy: false, message: 'FastAPI returned non-200 status' });
     } catch (err: any) {
-      return res.status(503).json({ success: false, error: err.message, status: 'FastAPI starting or offline' });
+      return res.status(503).json({
+        success: false,
+        healthy: false,
+        calculationFresh: false,
+        metricsVerified: false,
+        error: err.message,
+        status: 'FastAPI offline or initializing'
+      });
     }
   });
 
@@ -74,14 +101,6 @@ async function startServer() {
       const category = (req.query.category as string) || 'under_10_explosions';
       const forceRefresh = req.query.forceRefresh === 'true';
       const stocks = await scanUniverse(category, forceRefresh);
-      
-      // Auto-broadcast top true explosion candidates directly to Telegram (Strict filters inside broadcastStockAlert)
-      const topCandidate = stocks.find((s) => s.explosionScore >= 80 && s.changePercent >= 10.0 && s.price <= 10.0);
-      if (topCandidate) {
-        telegramService.broadcastStockAlert(topCandidate as any).catch((err) => {
-          console.error('[Telegram Auto-Broadcast Error]:', err);
-        });
-      }
 
       res.json({
         success: true,
@@ -185,32 +204,57 @@ async function startServer() {
   app.post('/api/telegram/test', async (req, res) => {
     try {
       const { text } = req.body;
-      const sent = await telegramService.sendRawMessage(
-        text || '🔔 <b>[QUANT RADAR]</b> اختبار اتصال التيليجرام الحقيقي بنجاح!'
-      );
-      res.json({ success: sent });
+      const resp = await fetch('http://127.0.0.1:8000/telegram_test', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          text: text || '🔔 <b>[QUANT RADAR]</b> اختبار اتصال التيليجرام الحقيقي بنجاح!'
+        })
+      });
+      const data = await resp.json();
+      res.json(data);
     } catch (error: any) {
       res.status(500).json({ success: false, error: error.message });
     }
   });
 
-  // Autonomous Background Market Scanner Loop (Runs every 2 minutes with strict quality gates)
+  // Autonomous Background Market Scanner Loop (Runs multi-channel sweep with strict Python bot cooldown & filters)
   function startAutonomousEngine() {
-    console.log('🚀 [AUTONOMOUS ENGINE] Background Live Market Screener Started...');
+    console.log('🚀 [AUTONOMOUS ENGINE] Background Multi-Channel Live Market Screener Started...');
+    let isRunning = false;
+
     setInterval(async () => {
+      if (isRunning) return;
+      isRunning = true;
+
       try {
-        const liveQuotes = await fetchLiveScreenerQuotes('day_gainers', 20);
-        for (const g of liveQuotes) {
-          if (!g.symbol || (g.regularMarketPrice && g.regularMarketPrice > 10.0)) continue;
-          const analyzed = await analyzeLiveStockReal(g.symbol, g);
-          if (analyzed && analyzed.explosionScore >= 80 && analyzed.changePercent >= 10.0 && analyzed.price <= 10.0) {
-            await telegramService.broadcastStockAlert(analyzed as any);
+        const categories = ['under_10_explosions', 'pre_supernova_vdr', 'low_float_runners', 'premarket_supernovas'];
+        for (const cat of categories) {
+          const stocks = await scanUniverse(cat, true);
+          // Find candidates that pass strict launchpad criteria (Score >= 78, positive gain, early price range <= 35%)
+          const qualified = stocks
+            .filter((s) => s && s.explosionScore >= 78 && s.changePercent >= 2.0 && s.changePercent <= 35.0 && s.price >= 0.30 && s.price <= 15.0)
+            .sort((a, b) => b.explosionScore - a.explosionScore);
+
+          // Evaluate candidate alerts via Python Telegram Engine (with 4-hour cooldown, SEC audit, rate limit)
+          for (const top of qualified.slice(0, 2)) {
+            try {
+              await fetch('http://127.0.0.1:8000/evaluate_telegram_alert', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ stock: top, category: `auto_${cat}` })
+              });
+            } catch (err: any) {
+              console.error('[Telegram Python Engine Broadcast Error]:', err.message);
+            }
           }
         }
       } catch (err) {
         console.error('[Autonomous Background Loop Error]:', err);
+      } finally {
+        isRunning = false;
       }
-    }, 120000);
+    }, 90000);
   }
 
   startAutonomousEngine();
